@@ -1,0 +1,16 @@
+// Pilot, wave leader, then the three boss airframes. Keys refer to Meridian's
+// installed unit blueprints. Repack and use Reload game in Overdrive Studio.
+(
+    models: (
+        "aster_t1_interceptor",
+        "edict_t2_interceptor",
+        "edict_t3_gunship",
+        "regency_t3_strategic_bomber",
+        "edict_t3_strategic_bomber",
+    ),
+    metres_per_point: 0.225,
+    altitude: 88.0,
+    pitch_degrees: 68.0,
+    scroll_speed: 23.0,
+    map_centre: (0.451, 0.49),
+)

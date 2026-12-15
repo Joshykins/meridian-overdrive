@@ -158,8 +158,12 @@ impl Run {
         let v = v.max(0) as u32;
         match key {
             "boss" if self.practice => {
-                self.status.wave = if self.status.total == 3 { 3 } else { 5 };
+                let boss = v.clamp(1, 3);
+                self.status.wave = if self.status.total == 3 { 3 } else { boss * 5 };
                 self.begin();
+                // Sprint has just one boss wave. Let the studio audition
+                // any of the three airframes at that difficulty.
+                self.status.boss = boss as u8;
             }
             "waves" => self.status.total = v.min(15),
             "seconds" => self.limit = v.clamp(10, 90) * HZ,
@@ -509,6 +513,7 @@ impl Run {
 
 impl Mode for Run {
     fn init(input: &ModeInput) -> HostResult<Self> {
+        host::view_set(SCENE, include_bytes!("scene.ron"))?;
         let bank = Bank::new("self", "career", 1);
         Ok(Self::new(
             input,

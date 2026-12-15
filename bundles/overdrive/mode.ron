@@ -1,5 +1,5 @@
 (
-    id: "overdrive", version: 1,
+    id: "overdrive", version: 2,
     name: (key: "name"), blurb: Some((key: "blurb")),
     icon: Glyph("orbit"),
     runtime: Wasm(fuel_per_tick: 8000000),

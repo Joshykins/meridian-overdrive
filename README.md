@@ -1,6 +1,6 @@
 # Overdrive
 
-An official [Meridian Conflict](https://meridianconflict.com/) Arcade game for one to four pilots sharing a keyboard. Weave through spirals, aim between volleys and graze shots for points. Pick an upgrade after each wave and take on the boss cores.
+An official [Meridian Conflict](https://meridianconflict.com/) Arcade game for one to four pilots sharing a keyboard. Fly an Aster Shrike over Twin Shoals. Weave through spirals, graze enemy shots for points and pick upgrades between waves. The three bosses fly the Rebuke, Maul and Finality.
 
 ## Try a change
 
@@ -15,9 +15,10 @@ Open **Arcade → Installed → Overdrive** for a run. For a practice session, o
 
 * [Mode options](bundles/overdrive/mode.ron) define the presets, defaults, labels and control ranges.
 * [Game logic](modes/overdrive/src/lib.rs) moves the pilots, emits the patterns, resolves hits and submits the arena frame at 60 steps per second.
+* [Flight scene](modes/overdrive/src/scene.ron) selects the aircraft and sets camera pitch, altitude, scale, starting location and scrolling speed. Change a model key to another installed aircraft, run `./build.sh` and click **Reload game** in the studio. The studio flies over the current range map.
 * [English strings](bundles/overdrive/strings/en.ron) hold the upgrade text and boss names.
 
-The arena host and drawing commands require the Overdrive-capable version of Meridian. For an example using the RTS simulation, see [Survival](https://github.com/Joshykins/meridian-survival).
+The host uses Meridian’s world renderer for the aircraft, terrain, projectiles, shields and explosions. These assets stay in the game. This example needs a build that supports the arena scene channel. For an example using the RTS simulation, see [Survival](https://github.com/Joshykins/meridian-survival).
 
 ## Build from source
 

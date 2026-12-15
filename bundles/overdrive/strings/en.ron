@@ -1,6 +1,6 @@
 {
     "name": "Overdrive",
-    "blurb": "Pilot a strike mech. Slip through the gaps and destroy the cores.",
+    "blurb": "Fly a Shrike through the barrage and bring down the enemy flight leaders.",
     "waves": "Run length", "sprint": "3 waves", "standard": "Standard", "endless": "Endless", "drill": "Sprint",
     "wave_time": "Wave duration", "pattern": "Formation", "mixed": "Cycle", "spiral": "Spiral", "fan": "Aimed fan", "petals": "Petals",
     "density": "Shot density", "speed": "Shot speed", "hull": "Starting hull", "dash": "Dash recharge",
