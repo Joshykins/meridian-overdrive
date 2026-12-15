@@ -1,0 +1,15 @@
+{
+    "name": "Overdrive",
+    "blurb": "Pilot a strike mech. Slip through the gaps and destroy the cores.",
+    "waves": "Run length", "sprint": "3 waves", "standard": "Standard", "endless": "Endless", "drill": "Sprint",
+    "wave_time": "Wave duration", "pattern": "Formation", "mixed": "Cycle", "spiral": "Spiral", "fan": "Aimed fan", "petals": "Petals",
+    "density": "Shot density", "speed": "Shot speed", "hull": "Starting hull", "dash": "Dash recharge",
+    "boss.1": "Helix", "boss.2": "Parallax", "boss.3": "Bloom",
+    "upgrade.1": "Overclock", "detail.1": "Fire more often",
+    "upgrade.2": "Plating", "detail.2": "Repair 3 and add 1 max hull",
+    "upgrade.3": "Split light", "detail.3": "Add a bolt to each volley",
+    "upgrade.4": "Amplifier", "detail.4": "Deal +1 damage per bolt",
+    "upgrade.5": "Slipstream", "detail.5": "Recharge dash 20% faster",
+    "unlock": "Clear a boss to unlock an extra starting bolt.",
+    "unlocked": "Twin drive unlocked   /   +1 starting bolt",
+}
