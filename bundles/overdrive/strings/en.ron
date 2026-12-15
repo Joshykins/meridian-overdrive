@@ -10,6 +10,7 @@
     "upgrade.3": "Split light", "detail.3": "Add a bolt to each volley",
     "upgrade.4": "Amplifier", "detail.4": "Deal +1 damage per bolt",
     "upgrade.5": "Slipstream", "detail.5": "Recharge dash 20% faster",
+    "upgrade.6": "Salvage", "detail.6": "Bank 2,500 bonus points",
     "unlock": "Clear a boss to unlock an extra starting bolt.",
     "unlocked": "Twin drive unlocked   /   +1 starting bolt",
 }
