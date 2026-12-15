@@ -30,8 +30,8 @@ impl Point {
     }
     fn vector(a: Angle, speed: i32) -> Self {
         Self(
-            (a.cos().0 * speed as i64 >> 16) as i32,
-            (a.sin().0 * speed as i64 >> 16) as i32,
+            ((a.cos().0 * speed as i64) >> 16) as i32,
+            ((a.sin().0 * speed as i64) >> 16) as i32,
         )
     }
     fn bearing(self, to: Self) -> Angle {
@@ -166,7 +166,13 @@ impl Run {
             "pattern" => self.pattern = v.min(3),
             "density" => self.density = v.clamp(50, 250),
             "speed" => self.speed = v.clamp(50, 175),
-            "dash" => self.recharge = v.clamp(1, 5) * HZ,
+            "dash" => {
+                self.recharge = v.clamp(1, 5) * HZ;
+                // A live edit must never re-activate an old dash.
+                for p in &mut self.pilots {
+                    p.dash = 0;
+                }
+            }
             "hull" => {
                 self.capacity = v.clamp(1, 12) as u8;
                 for p in &mut self.pilots {
@@ -297,7 +303,7 @@ impl Run {
             (self.max_hp - self.hp) * 3 / self.max_hp
         };
         let count =
-            (8 + wave / 2 + phase * 3 + if s.boss > 0 { 6 } else { 0 }) * self.density / 100;
+            (14 + wave / 2 + phase * 3 + if s.boss > 0 { 6 } else { 0 }) * self.density / 100;
         let period = (29 - wave.min(14) / 2 - phase * 4).max(10);
         if self.age < 40 || !self.age.is_multiple_of(period) {
             return;
@@ -306,7 +312,12 @@ impl Run {
         let pattern = if self.pattern > 0 {
             self.pattern
         } else {
-            1 + (s.wave - 1 + phase + self.age / 480) % 3
+            let first = if s.boss == 0 {
+                s.wave
+            } else {
+                u32::from(s.boss)
+            };
+            1 + (first - 1 + phase + self.age / 480) % 3
         };
         let speed = ((39 + wave + phase * 5) * self.speed / 100) as i32;
         let target = self
@@ -337,8 +348,15 @@ impl Run {
             };
             self.hostile.push(Shot::new(self.core, angle, rate, color));
         }
-        if s.boss != 0 && self.hostile.len() < 1597 {
-            for offset in [-1400, 0, 1400] {
+        // Each boss keeps its own counter-pattern through all three phases.
+        if s.boss != 0 && self.hostile.len() <= 1594 {
+            let offsets: &[i32] = match s.boss {
+                1 => &[-1400, 0, 1400],
+                2 if salvo.is_multiple_of(2) => &[-4900, -3500, -2100, -700],
+                2 => &[700, 2100, 3500, 4900],
+                _ => &[-6000, -4000, -2000, 2000, 4000, 6000],
+            };
+            for &offset in offsets {
                 self.hostile.push(Shot::new(
                     self.core,
                     aim + Angle(offset as u16),
@@ -365,8 +383,8 @@ impl Run {
         }
         let t = Angle((self.age.wrapping_mul(85)) as u16);
         self.core = Point::at(600, 200).offset(Point(
-            (t.sin().0 * 350 * UNIT as i64 >> 16) as i32,
-            ((t + t).cos().0 * 87 * UNIT as i64 >> 16) as i32,
+            ((t.sin().0 * 350 * UNIT as i64) >> 16) as i32,
+            (((t + t).cos().0 * 87 * UNIT as i64) >> 16) as i32,
         ));
         self.fly();
         if self.respawn == 0 {
