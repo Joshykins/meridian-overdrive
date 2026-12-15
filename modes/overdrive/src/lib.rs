@@ -8,10 +8,22 @@
 use mc_mode_sdk::{
     abi::{arena::*, inbox, InboxEvent},
     export_mode, host,
-    mc_core::{Angle, Fx},
+    mc_core::{Angle, Fx, Rng},
     Bank, HostResult, Mode, ModeInput,
 };
 
+mod boons;
+mod encounters;
+#[cfg(test)]
+mod tests;
+
+use boons::{Boon::*, Gear};
+use encounters::Enemy;
+
+// Leave room for the squad, flight leader, formations and up to 64 bursts
+// in the bounded arena frame.
+const MAX_HOSTILE: usize = 1600;
+const MAX_FRIENDLY: usize = 320;
 const UNIT: i32 = 16;
 const CYAN: u32 = 0x54f6ff;
 const ROSE: u32 = 0xff446b;
@@ -37,8 +49,11 @@ impl Point {
     fn bearing(self, to: Self) -> Angle {
         Angle::atan2(Fx(i64::from(to.1 - self.1)), Fx(i64::from(to.0 - self.0)))
     }
+    fn distance2(self, p: Self) -> i32 {
+        (self.0 - p.0).pow(2) + (self.1 - p.1).pow(2)
+    }
     fn near(self, p: Self, radius: i32) -> bool {
-        (self.0 - p.0).pow(2) + (self.1 - p.1).pow(2) <= (radius * UNIT).pow(2)
+        self.distance2(p) <= (radius * UNIT).pow(2)
     }
     fn sprite(self, kind: u8, tint: u32, radius: u16, angle: Angle) -> Sprite {
         Sprite {
@@ -60,6 +75,7 @@ struct Pilot {
     facing: Angle,
     velocity: Point,
     dash: u32,
+    thrust: u8,
     shield: u32,
     hp: u8,
     input: InboxEvent,
@@ -88,7 +104,22 @@ impl Shot {
     }
 }
 
+struct Bolt {
+    shot: Shot,
+    // A piercing bolt can touch a large target over multiple steps.
+    // Stable 6-bit encounter ids are never recycled within a bolt lifetime.
+    struck: u64,
+    core_hit: bool,
+}
+
 struct Run {
+    gear: Gear,
+    rng: Rng,
+    progress: Progress,
+    route: usize,
+    midpoint_taken: bool,
+    next_id: u8,
+    enemies: Vec<Enemy>,
     status: Status,
     pilots: Vec<Pilot>,
     core: Point,
@@ -100,23 +131,34 @@ struct Run {
     pattern: u32,
     density: u32,
     speed: u32,
-    recharge: u32,
-    capacity: u8,
-    interval: u32,
-    power: u32,
-    spread: i32,
     hostile: Vec<Shot>,
-    friendly: Vec<Shot>,
-    bursts: Vec<(Point, u32, u32)>,
+    friendly: Vec<Bolt>,
+    bursts: Vec<(Point, u32, u32, u8, u8)>,
     sprites: Vec<Sprite>,
     practice: bool,
 }
 
 impl Run {
-    fn new(input: &ModeInput, best: u32, unlocked: bool) -> Self {
+    fn new(input: &ModeInput, best: u32, unlocked: bool, renown: u32) -> Self {
         // Force the shared integer sine table to initialise on the init budget.
         let _ = Angle::ZERO.sin();
         let mut run = Self {
+            gear: Gear {
+                hull: 8,
+                dash: 2 * HZ,
+                mastery: renown,
+                twin: unlocked,
+                ..Default::default()
+            },
+            rng: Rng::new(0),
+            progress: Progress {
+                renown,
+                ..Default::default()
+            },
+            route: 0,
+            midpoint_taken: false,
+            next_id: 0,
+            enemies: Vec::new(),
             status: Status {
                 best,
                 unlocked: unlocked.into(),
@@ -132,15 +174,10 @@ impl Run {
             max_hp: 0,
             age: 0,
             respawn: 0,
-            limit: 60 * HZ,
+            limit: 25 * HZ,
             pattern: 0,
             density: 100,
             speed: 100,
-            recharge: 2 * HZ,
-            capacity: 6,
-            interval: 9,
-            power: 2,
-            spread: 1 + i32::from(unlocked),
             hostile: Vec::new(),
             friendly: Vec::new(),
             bursts: Vec::new(),
@@ -165,22 +202,33 @@ impl Run {
                 // any of the three airframes at that difficulty.
                 self.status.boss = boss as u8;
             }
+            "seed" => self.rng = Rng::new(u64::from(v)),
+            "route" => self.route = v.min(5) as usize,
+            "weapon" => {
+                self.gear.weapon = v.min(2) as usize;
+                self.friendly.clear();
+            }
             "waves" => self.status.total = v.min(15),
             "seconds" => self.limit = v.clamp(10, 90) * HZ,
             "pattern" => self.pattern = v.min(3),
             "density" => self.density = v.clamp(50, 250),
             "speed" => self.speed = v.clamp(50, 175),
             "dash" => {
-                self.recharge = v.clamp(1, 5) * HZ;
+                self.gear.dash = v.clamp(1, 5) * HZ;
                 // A live edit must never re-activate an old dash.
                 for p in &mut self.pilots {
                     p.dash = 0;
+                    p.thrust = 0;
                 }
             }
-            "hull" => {
-                self.capacity = v.clamp(1, 12) as u8;
+            "hull" | "airframe" => {
+                if key == "airframe" {
+                    self.gear.airframe = v.min(2) as usize;
+                } else {
+                    self.gear.hull = v.clamp(1, 12) as u8;
+                }
                 for p in &mut self.pilots {
-                    p.hp = self.capacity;
+                    p.hp = self.gear.capacity();
                 }
             }
             _ => {}
@@ -196,6 +244,9 @@ impl Run {
         } else {
             0
         };
+        self.midpoint_taken = false;
+        self.progress.midwave = 0;
+        self.enemies.clear();
         self.age = 0;
         self.respawn = 0;
         self.hostile.clear();
@@ -205,11 +256,12 @@ impl Run {
         for (i, p) in self.pilots.iter_mut().enumerate() {
             p.pos = Point::at(600 + 45 * (2 * i as i32 + 1 - n), 620);
             p.hp = if s.wave == 1 {
-                self.capacity
+                self.gear.capacity()
             } else {
-                p.hp.saturating_add(1).max(2).min(self.capacity)
+                p.hp.saturating_add(1).max(2).min(self.gear.capacity())
             };
             p.dash = 0;
+            p.thrust = 0;
             p.shield = 60;
         }
         self.spawn();
@@ -220,31 +272,10 @@ impl Run {
         self.max_hp = if self.status.boss == 0 {
             18 + wave * 4
         } else {
-            160 + wave * 58
+            180 + wave * 80
         } * self.pilots.len() as u32;
         self.hp = self.max_hp;
         self.core = Point::at(600, 190);
-    }
-
-    fn choose(&mut self, index: usize) {
-        if self.status.phase != CHOICE || index >= 3 {
-            return;
-        }
-        match self.status.choices[index] {
-            1 => self.interval = (self.interval - 1).max(3),
-            2 => {
-                self.capacity = (self.capacity + 1).min(24);
-                for p in &mut self.pilots {
-                    p.hp = p.hp.saturating_add(3).min(self.capacity);
-                }
-            }
-            3 => self.spread = (self.spread + 1).min(5),
-            4 => self.power = self.power.saturating_add(1),
-            6 => self.status.score = self.status.score.saturating_add(2500),
-            _ => self.recharge = (self.recharge * 4 / 5).max(24),
-        }
-        self.status.wave = self.status.wave.saturating_add(1);
-        self.begin();
     }
 
     fn fly(&mut self) {
@@ -256,7 +287,17 @@ impl Run {
             let axis = |key| i32::from(input & key != 0);
             let dir = Point(axis(RIGHT) - axis(LEFT), axis(DOWN) - axis(UP));
             let target = if input & AUTO != 0 {
-                self.core
+                if self.status.boss != 0 {
+                    self.core
+                } else {
+                    self.enemies
+                        .iter()
+                        .filter(|e| e.pos.1 >= 0)
+                        .map(|e| e.pos)
+                        .chain((self.respawn == 0).then_some(self.core))
+                        .min_by_key(|pos| pos.distance2(p.pos))
+                        .unwrap_or(Point(p.pos.0, 0))
+                }
             } else {
                 Point::at(p.input.x as i32, p.input.y as i32)
             };
@@ -270,29 +311,45 @@ impl Run {
             p.dash = p.dash.saturating_sub(1);
             p.shield = p.shield.saturating_sub(1);
             if input & DASH != 0 && p.dash == 0 {
-                p.dash = self.recharge;
-                p.shield = p.shield.max(18);
+                p.dash = self.gear.recharge();
+                p.thrust = 9;
+                p.shield = p.shield.max(18 + 12 * self.gear.level(VaporTrail));
+                if self.gear.level(ShockFront) != 0 {
+                    self.hostile.retain(|b| !b.pos.near(p.pos, 220));
+                }
                 p.velocity = Point::vector(angle, 15 * UNIT);
                 self.status.dashed = 1;
-                self.bursts.push((p.pos, CYAN, 16));
+                self.bursts.push((p.pos, CYAN, 16, 0, 0));
             }
-            if p.dash + 9 > self.recharge {
+            if p.thrust > 0 {
+                p.thrust -= 1;
                 p.pos = p.pos.offset(p.velocity);
             } else if moving {
                 p.pos = p.pos.offset(Point::vector(
                     angle,
-                    if input & FOCUS != 0 { 40 } else { 84 },
+                    if input & FOCUS != 0 {
+                        40
+                    } else {
+                        [100, 68, 84][self.gear.airframe]
+                    },
                 ));
             }
             p.pos.0 = p.pos.0.clamp(18 * UNIT, (WIDTH - 18) * UNIT);
             p.pos.1 = p.pos.1.clamp(18 * UNIT, (HEIGHT - 18) * UNIT);
-            if self.age.is_multiple_of(self.interval)
-                && self.respawn == 0
-                && self.friendly.len() < 320
-            {
-                for i in 0..self.spread {
-                    let a = p.facing + Angle(((2 * i + 1 - self.spread) * 380) as u16);
-                    self.friendly.push(Shot::new(p.pos, a, 16 * UNIT, CYAN));
+            if self.gear.volley(self.age) {
+                let count = self.gear.spread();
+                let spacing = if self.gear.weapon == 1 { 920 } else { 340 };
+                let speed = [18, 16, 24][self.gear.weapon] * UNIT;
+                for i in 0..count {
+                    if self.friendly.len() >= MAX_FRIENDLY {
+                        break;
+                    }
+                    let a = p.facing + Angle(((2 * i + 1 - count) * spacing) as u16);
+                    self.friendly.push(Bolt {
+                        shot: Shot::new(p.pos, a, speed, CYAN),
+                        struck: 0,
+                        core_hit: false,
+                    });
                 }
             }
         }
@@ -323,7 +380,9 @@ impl Run {
             };
             1 + (first - 1 + phase + self.age / 480) % 3
         };
-        let speed = ((39 + wave + phase * 5) * self.speed / 100) as i32;
+        let speed = self
+            .gear
+            .enemy_speed((39 + wave + phase * 5) * self.speed / 100) as i32;
         let target = self
             .pilots
             .iter()
@@ -333,7 +392,7 @@ impl Run {
             .unwrap();
         let aim = self.core.bearing(target.pos);
         for i in 0..count {
-            if self.hostile.len() >= 1600 {
+            if self.hostile.len() >= MAX_HOSTILE {
                 break;
             }
             let a = Angle((i * 65536 / count) as u16);
@@ -353,7 +412,7 @@ impl Run {
             self.hostile.push(Shot::new(self.core, angle, rate, color));
         }
         // Each boss keeps its own counter-pattern through all three phases.
-        if s.boss != 0 && self.hostile.len() <= 1594 {
+        if s.boss != 0 && self.hostile.len() <= MAX_HOSTILE - 6 {
             let offsets: &[i32] = match s.boss {
                 1 => &[-1400, 0, 1400],
                 2 if salvo.is_multiple_of(2) => &[-4900, -3500, -2100, -700],
@@ -371,11 +430,73 @@ impl Run {
         }
     }
 
+    fn attack(&mut self) {
+        let power = self.gear.power();
+        let pierce = self.gear.weapon == 2;
+        let execute = self.gear.level(FinalWord) != 0;
+        let radius = if self.status.boss == 0 { 32 } else { 60 };
+        self.friendly.retain_mut(|b| {
+            if !b.shot.advance() {
+                return false;
+            }
+            let pos = b.shot.pos;
+            let mut hit = |hp: &mut u32, max_hp| {
+                let damage = if execute && *hp * 2 < max_hp {
+                    power * 2
+                } else {
+                    power
+                };
+                *hp = hp.saturating_sub(damage);
+                self.status.score = self.status.score.saturating_add(10);
+                if self.bursts.len() < 32 {
+                    self.bursts.push((pos, CYAN, 8, 0, 0));
+                }
+            };
+            if !b.core_hit && self.hp > 0 && pos.near(self.core, radius) {
+                hit(&mut self.hp, self.max_hp);
+                b.core_hit = true;
+                if !pierce {
+                    return false;
+                }
+            }
+            for e in &mut self.enemies {
+                let mask = 1_u64 << e.id;
+                if e.hp == 0 || b.struck & mask != 0 || !pos.near(e.pos, e.radius) {
+                    continue;
+                }
+                hit(&mut e.hp, e.max_hp);
+                b.struck |= mask;
+                if !pierce {
+                    return false;
+                }
+            }
+            true
+        });
+        self.enemies.retain(|e| {
+            if e.hp > 0 {
+                return true;
+            }
+            // Taking out a sensor clears its sector of hostile projectiles.
+            if e.kind == STRUCTURE {
+                self.hostile.retain(|b| !b.pos.near(e.pos, 370));
+            }
+            if self.bursts.len() < 60 {
+                self.bursts.push((e.pos, GOLD, 30, e.kind, e.id));
+            }
+            self.status.score = self.status.score.saturating_add(e.radius as u32 * 6);
+            self.progress.kills = self.progress.kills.saturating_add(1);
+            if !self.practice {
+                self.progress.renown = self.progress.renown.saturating_add(1);
+            }
+            false
+        });
+    }
+
     fn step(&mut self) {
         self.age = self.age.wrapping_add(1);
         self.status.hit = 0;
         self.status.dashed = 0;
-        self.bursts.retain_mut(|(_, _, t)| {
+        self.bursts.retain_mut(|(_, _, t, _, _)| {
             *t -= 1;
             *t > 0
         });
@@ -390,25 +511,13 @@ impl Run {
             ((t.sin().0 * 350 * UNIT as i64) >> 16) as i32,
             (((t + t).cos().0 * 87 * UNIT as i64) >> 16) as i32,
         ));
+        self.formations();
         self.fly();
         if self.respawn == 0 {
             self.fire();
-            let radius = if self.status.boss == 0 { 32 } else { 60 };
-            self.friendly.retain_mut(|b| {
-                if !b.advance() {
-                    return false;
-                }
-                if b.pos.near(self.core, radius) {
-                    self.hp = self.hp.saturating_sub(self.power);
-                    self.status.score = self.status.score.saturating_add(10);
-                    if self.bursts.len() < 32 {
-                        self.bursts.push((b.pos, CYAN, 8));
-                    }
-                    return false;
-                }
-                true
-            });
         }
+        self.attack();
+        let mut tribute = 0;
         let s = &mut self.status;
         self.hostile.retain_mut(|b| {
             if !b.advance() {
@@ -423,53 +532,71 @@ impl Run {
                         if !self.practice {
                             p.hp -= 1;
                         }
-                        p.shield = 72;
+                        p.shield = 72 + self.gear.level(Sanctuary) * 30;
                         s.hit = 1;
-                        self.bursts.push((p.pos, ROSE, 18));
+                        self.bursts.push((p.pos, ROSE, 18, 0, 0));
                     }
                     return false;
                 }
                 if !b.grazed && p.shield == 0 && b.pos.near(p.pos, 23) {
                     b.grazed = true;
                     s.grazes = s.grazes.saturating_add(1);
-                    s.score = s.score.saturating_add(25);
+                    let rank = self.gear.level(ClosePass);
+                    p.dash = p.dash.saturating_sub(rank.saturating_mul(12));
+                    s.score = s
+                        .score
+                        .saturating_add(25)
+                        .saturating_add(rank.saturating_mul(100));
+                    if self.gear.level(Tribute) > 0 && s.grazes.is_multiple_of(15) {
+                        tribute += 1;
+                    }
                 }
             }
             true
         });
+        if tribute != 0 {
+            for p in &mut self.pilots {
+                p.hp = p.hp.saturating_add(tribute).min(self.gear.capacity());
+            }
+        }
         if self.pilots.iter().all(|p| p.hp == 0) {
             s.phase = LOST;
             return;
         }
         if self.hp == 0 && self.respawn == 0 {
             s.score = s.score.saturating_add(if s.boss > 0 { 5000 } else { 500 });
-            self.bursts.push((self.core, GOLD, 30));
+            self.bursts.push((self.core, GOLD, 30, 0, 0));
             self.respawn = 54;
-            self.friendly.clear();
+            self.progress.kills = self.progress.kills.saturating_add(1);
+            if !self.practice {
+                self.progress.renown =
+                    self.progress
+                        .renown
+                        .saturating_add(if s.boss > 0 { 25 } else { 1 });
+            }
         }
         s.remaining = self.limit.saturating_sub(self.age);
         if (s.boss > 0 && self.hp == 0) || (s.boss == 0 && s.remaining == 0) {
             if s.boss > 0 {
                 s.unlocked = 1;
             }
-            s.phase = if s.wave == s.total { WON } else { CHOICE };
-            let mut choices = [1, 2, 3];
-            if self.interval <= 3 || s.wave.is_multiple_of(2) {
-                choices[0] = 4;
+            if !self.practice {
+                self.progress.renown = self.progress.renown.saturating_add(10);
             }
-            if self.spread >= 5 || s.wave.is_multiple_of(3) {
-                choices[2] = 5;
+            if s.wave == s.total {
+                s.phase = WON;
+            } else {
+                self.draft(false);
             }
-            if self.recharge <= 24 && choices[2] == 5 {
-                choices[2] = if choices[0] == 1 {
-                    4
-                } else if self.spread < 5 {
-                    3
-                } else {
-                    6
-                };
-            }
-            s.choices = choices;
+        } else if !self.midpoint_taken
+            && (if s.boss > 0 {
+                self.hp <= self.max_hp / 2
+            } else {
+                self.age >= self.limit / 2
+            })
+        {
+            self.midpoint_taken = true;
+            self.draft(true);
         }
     }
 
@@ -489,18 +616,24 @@ impl Run {
             core.strength = (self.hp * 100 / self.max_hp) as u8;
             out.push(core);
         }
+        out.extend(self.enemies.iter().map(Enemy::sprite));
+        let radius = [3, 3, 6][self.gear.weapon];
         for b in &self.friendly {
-            out.push(b.pos.sprite(BOLT, b.tint, 3, b.angle));
+            out.push(b.shot.pos.sprite(BOLT, b.shot.tint, radius, b.shot.angle));
         }
-        for &(pos, tint, time) in &self.bursts {
-            out.push(pos.sprite(BURST, tint, (34 - time) as u16, Angle((time * 250) as u16)));
+        for &(pos, tint, time, kind, id) in &self.bursts {
+            let mut burst = pos.sprite(BURST, tint, (34 - time) as u16, Angle((time * 250) as u16));
+            burst.shield = kind;
+            burst.seat = id;
+            out.push(burst);
         }
         for b in &self.hostile {
             out.push(b.pos.sprite(ORB, b.tint, 5, b.angle));
         }
+        let recharge = self.gear.recharge();
         for (i, p) in self.pilots.iter().enumerate() {
             s.hp[i] = p.hp;
-            s.recharge[i] = (100 - (p.dash.min(self.recharge) * 100 / self.recharge)) as u8;
+            s.recharge[i] = (100 - (p.dash.min(recharge) * 100 / recharge)) as u8;
             if p.hp > 0 {
                 let mut pilot = p.pos.sprite(PILOT, COLORS[i], 17, p.facing);
                 pilot.seat = i as u8;
@@ -514,11 +647,15 @@ impl Run {
 impl Mode for Run {
     fn init(input: &ModeInput) -> HostResult<Self> {
         host::view_set(SCENE, include_bytes!("scene.ron"))?;
+        if input.map == "practice" {
+            return Ok(Self::new(input, 0, false, 0));
+        }
         let bank = Bank::new("self", "career", 1);
         Ok(Self::new(
             input,
-            bank.get("best")? as u32,
+            bank.get("best")?.clamp(0, i64::from(u32::MAX)) as u32,
             bank.flag("twin")?,
+            bank.get("renown")?.clamp(0, i64::from(u32::MAX)) as u32,
         ))
     }
     fn tick(&mut self, _: u32) -> HostResult<()> {
@@ -535,115 +672,25 @@ impl Mode for Run {
             }
         }
         if self.status.phase == PLAY {
+            let previous = self.progress.renown;
             self.step();
             let s = &mut self.status;
-            if !self.practice && s.phase != PLAY {
+            if !self.practice {
                 let bank = Bank::new("self", "career", 1);
-                s.best = s.best.max(s.score);
-                bank.set("best", s.best.into())?;
-                bank.set_flag("twin", s.unlocked != 0)?;
-                bank.save()?;
+                if self.progress.renown != previous {
+                    bank.set("renown", self.progress.renown.into())?;
+                }
+                if s.phase != PLAY {
+                    s.best = s.best.max(s.score);
+                    bank.set("best", s.best.into())?;
+                    bank.set_flag("twin", s.unlocked != 0)?;
+                    bank.save()?;
+                }
             }
         }
         self.frame();
+        host::arena_progress(&self.progress)?;
         host::arena_frame(&self.status, &self.sprites)
     }
 }
 export_mode!(Run);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sprint_upgrades_and_boss_clear() {
-        let mut run = Run::new(
-            &ModeInput {
-                map: "practice".into(),
-                ..Default::default()
-            },
-            0,
-            false,
-        );
-        run.tune("waves", 3);
-        run.tune("seconds", 10);
-        run.pilots[0].input.value = AUTO;
-        for choice in [0, 2] {
-            for _ in 0..600 {
-                run.step();
-            }
-            assert_eq!(run.status.phase, CHOICE);
-            run.choose(choice);
-        }
-        assert_eq!(run.interval, 8);
-        assert_eq!(run.spread, 2);
-        assert_eq!(run.status.boss, 1);
-        for _ in 0..3600 {
-            run.step();
-            if run.status.phase != PLAY {
-                break;
-            }
-        }
-        assert_eq!(run.status.phase, WON);
-        assert_eq!(run.status.unlocked, 1);
-        assert!(run.status.score >= 5000);
-    }
-
-    #[test]
-    fn graze_once_then_hit_and_dash_protects() {
-        let mut r = Run::new(&ModeInput::default(), 0, false);
-        let p = r.pilots[0].pos;
-        r.pilots[0].shield = 0;
-        r.hostile
-            .push(Shot::new(p.offset(Point::at(15, 0)), Angle::ZERO, 0, ROSE));
-        r.step();
-        r.step();
-        assert_eq!(r.status.grazes, 1);
-        r.hostile[0].pos = p;
-        r.step();
-        assert_eq!(r.pilots[0].hp, 5);
-        r.pilots[0].shield = 0;
-        r.pilots[0].input.value = RIGHT | DASH;
-        r.hostile
-            .push(Shot::new(p.offset(Point::at(15, 0)), Angle::ZERO, 0, ROSE));
-        r.step();
-        assert_eq!(r.pilots[0].hp, 5);
-        assert!(r.pilots[0].pos.0 > p.0);
-        r.pilots[0].input.value = 0;
-        for _ in 0..20 {
-            r.step();
-        }
-        r.pilots[0].hp = 1;
-        r.hostile
-            .push(Shot::new(r.pilots[0].pos, Angle::ZERO, 0, ROSE));
-        r.step();
-        assert_eq!(r.status.phase, LOST);
-    }
-
-    #[test]
-    fn stress_four_pilots_and_endless() {
-        let mut run = Run::new(
-            &ModeInput {
-                players: 4,
-                map: "practice".into(),
-                ..Default::default()
-            },
-            123,
-            true,
-        );
-        run.tune("density", 250);
-        run.tune("speed", 50);
-        run.tune("waves", 0);
-        run.status.wave = 35;
-        run.begin();
-        run.hp = run.max_hp / 4;
-        for _ in 0..1500 {
-            run.step();
-            run.frame();
-            assert!(run.sprites.len() <= MAX_SPRITES);
-            assert_eq!(run.status.phase, PLAY);
-        }
-        assert!(run.hostile.len() >= 300);
-        assert_eq!(run.spread, 2);
-    }
-}
