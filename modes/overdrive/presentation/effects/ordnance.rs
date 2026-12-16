@@ -27,14 +27,20 @@ impl FlightFx {
         let glow = tune!("overdrive.casimir_glow", 1.).clamp(0., 2.);
         // The quad includes the light ahead of the rim on the inward leg.
         let extent = radius + 86. * width;
-        frame.projectiles.push(ProjectileInstance {
-            pos: centre.to_array(),
-            prev_pos: centre.to_array(),
-            size: extent * self.scale,
-            aim: [extent, radius, width, glow],
-            look: [1. + 2. * 26 as f32, if s.shield == 0 { 1. } else { -1. }],
-            ..ProjectileInstance::default()
-        });
+        frame.projectiles.push(
+            ProjectileInstance {
+                pos: centre.to_array(),
+                prev_pos: centre.to_array(),
+                size: extent * self.scale,
+                aim: [extent, radius, width, glow],
+                ..ProjectileInstance::default()
+            }
+            .pulse_ring(
+                if s.shield == 0 { 1. } else { -1. },
+                [0.025, 0.24, 1.0],
+                [0.54, 0.85, 1.0],
+            ),
+        );
     }
 
     pub(super) fn blade(self, frame: &mut RenderFrame, s: &Sprite, head: Vec3) {
@@ -49,13 +55,24 @@ impl FlightFx {
         } else {
             -2.
         };
-        frame.projectiles.push(ProjectileInstance {
-            prev_pos: (head - self.direction(s) * self.scale * 17.).to_array(),
-            pos: head.to_array(),
-            size: self.scale * size * if cast { 16. } else { 10. },
-            look: [1. + 2. * 25 as f32, spin],
-            ..ProjectileInstance::default()
-        });
+        frame.projectiles.push(
+            ProjectileInstance {
+                prev_pos: (head - self.direction(s) * self.scale * 17.).to_array(),
+                pos: head.to_array(),
+                size: self.scale * size * if cast { 16. } else { 10. },
+                ..ProjectileInstance::default()
+            }
+            .spinning_disc(
+                spin,
+                19.,
+                [1., 0.012, 0.055],
+                if s.kind == SEEKER {
+                    [1., 1.35 / 3.8, 1.8 / 3.8]
+                } else {
+                    [1., 0.43, 0.5]
+                },
+            ),
+        );
     }
 
     pub(super) fn skyfall(self, frame: &mut RenderFrame, s: &Sprite, head: Vec3) {
