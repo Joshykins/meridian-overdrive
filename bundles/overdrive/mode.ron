@@ -1,16 +1,40 @@
 (
-    id: "overdrive", version: 3,
+    id: "overdrive", version: 13,
     name: (key: "name"), blurb: Some((key: "blurb")),
     icon: Glyph("orbit"),
     runtime: Wasm(fuel_per_tick: 8000000),
-    engine: (abi: 1, features: ["arena"]),
+    engine: (abi: 1),
+    game: Some((
+        api: 1, host: Canvas, presentation: "flight_deck.v1", default_map: "skyline",
+        banks: [
+            "bank.self.career.1.best",
+            "bank.self.career.1.twin",
+            "bank.self.career.1.renown",
+            "bank.self.career.1.spent",
+            "bank.self.career.1.hull",
+            "bank.self.career.1.drive",
+            "bank.self.career.1.power",
+            "bank.self.career.1.rescue",
+            "bank.self.career.1.refit",
+            "bank.self.career.1.spark",
+            "bank.self.career.1.shell",
+            "bank.self.career.1.artifact",
+            "bank.self.career.1.clear",
+            "bank.self.career.1.loader",
+            "bank.self.career.1.reactor",
+            "bank.self.career.1.tractor",
+            "bank.self.career.1.patch",
+            "bank.self.career.1.artifacts",
+            "bank.self.career.1.vane",
+            "bank.self.career.1.lens",
+            "bank.self.career.1.aegis",
+            "bank.self.career.1.ledger",
+            "bank.self.career.1.coil",
+            "bank.self.career.1.talon",
+        ],
+    )),
     seats: (min_players: 1, max_players: 4, teams: Coop),
     options: (options: [
-        (key: "route", label: (key: "route"), default: 0, kind: Choice(choices: [
-            (value: 0, label: (key: "route.0")), (value: 1, label: (key: "route.1")),
-            (value: 2, label: (key: "route.2")), (value: 3, label: (key: "route.3")),
-            (value: 4, label: (key: "route.4")), (value: 5, label: (key: "route.5")),
-        ])),
         (key: "airframe", label: (key: "airframe"), default: 0, kind: Choice(choices: [
             (value: 0, label: (key: "airframe.0")), (value: 1, label: (key: "airframe.1")),
             (value: 2, label: (key: "airframe.2")),
@@ -19,11 +43,8 @@
             (value: 0, label: (key: "weapon.0")), (value: 1, label: (key: "weapon.1")),
             (value: 2, label: (key: "weapon.2")),
         ])),
-        (key: "waves", label: (key: "waves"), default: 15, kind: Choice(choices: [
-            (value: 3, label: (key: "sprint")), (value: 15, label: (key: "standard")),
-            (value: 0, label: (key: "endless")),
-        ])),
-        (key: "seconds", label: (key: "wave_time"), default: 25, kind: Steps(min: 10, max: 90, step: 5, unit: Seconds)),
+        // Live studio controls. Campaign runs use the fixed mission curve.
+        (key: "traffic", label: (key: "traffic"), default: 100, kind: Steps(min: 50, max: 150, step: 25, unit: Percent)),
         (key: "pattern", label: (key: "pattern"), default: 0, kind: Choice(choices: [
             (value: 0, label: (key: "mixed")), (value: 1, label: (key: "spiral")),
             (value: 2, label: (key: "fan")), (value: 3, label: (key: "petals")),
@@ -33,9 +54,5 @@
         (key: "hull", label: (key: "hull"), default: 8, kind: Range(min: 1, max: 12)),
         (key: "dash", label: (key: "dash"), default: 2, kind: Steps(min: 1, max: 5, step: 1, unit: Seconds)),
     ]),
-    presets: [
-        (key: "drill", label: (key: "drill"), values: {"waves": 3, "seconds": 20, "pattern": 0, "density": 75, "speed": 80, "hull": 8, "dash": 1}),
-        (key: "standard", label: (key: "standard"), values: {"waves": 15, "seconds": 25, "pattern": 0, "density": 100, "speed": 100, "hull": 8, "dash": 2}),
-        (key: "endless", label: (key: "endless"), values: {"waves": 0, "seconds": 30, "pattern": 0, "density": 125, "speed": 100, "hull": 6, "dash": 2}),
-    ],
+    presets: [],
 )

@@ -1,0 +1,270 @@
+// Arena cues. The flight host plays these through the world bus. Rebalance
+// levels here or audition the individual voices in the live sound studio.
+(
+    override_base: {
+        // Short envelopes keep the Shrike's fifteen pulses per second distinct.
+        "od_arc": (
+            length: 0.19, volume: 0.40, room: 0.08,
+            layers: [
+                Sweep(from: 4900, to: 650, glide: 0.045, q: 2.8, attack: 0.001, decay: 0.025, gain: 2),
+                Fm(from: 313, to: 148, glide: 0.05, ratio: 3.2, index: 5, fade: 0.012, attack: 0.001, decay: 0.034, gain: 0.43),
+                Tone(from: 167, to: 68, glide: 0.033, attack: 0.001, decay: 0.04, gain: 0.4),
+                Patter(rate: 180, low: 850, high: 3200, q: 4, ring: 0.004, attack: 0.001, decay: 0.027, gain: 0.85, width: 0.38),
+            ],
+        ),
+        "od_cannon": (
+            length: 0.75, volume: 0.39, room: 0.26,
+            layers: [
+                Burst(low: 520, high: 3100, attack: 0.0004, decay: 0.014, gain: 9),
+                Burst(low: 110, high: 720, attack: 0.001, decay: 0.055, gain: 7),
+                Fm(from: 240, to: 59, glide: 0.055, ratio: 0.5, index: 2.7, fade: 0.037, attack: 0.001, decay: 0.071, gain: 0.9),
+                Tone(from: 102, to: 42, glide: 0.14, attack: 0.003, decay: 0.11, gain: 0.65),
+                Roll(at: 0.012, from: 1100, to: 240, glide: 0.38, attack: 0.006, decay: 0.16, gain: 0.64, swell: 16, depth: 0.5, seed: 1892),
+                Burst(at: 0.115, low: 350, high: 1350, attack: 0.001, decay: 0.029, gain: 1.3),
+            ],
+        ),
+        // Shrike. Break the circuit, pull the contacts apart, then seat them
+        // on the actual ready tick so a faster magazine never trails the shot.
+        "od_vent": (
+            length: 0.39, volume: 0.47, room: 0.13,
+            layers: [
+                Burst(low: 340, high: 1800, attack: 0.0004, decay: 0.012, gain: 4),
+                Tone(from: 230, to: 81, glide: 0.04, attack: 0.001, decay: 0.044, gain: 0.66),
+                Sweep(at: 0.009, from: 2900, to: 440, glide: 0.18, q: 1.5, attack: 0.008, decay: 0.081, gain: 2.7),
+                Patter(at: 0.025, rate: 124, low: 660, high: 3100, q: 5, ring: 0.007, attack: 0.008, decay: 0.065, gain: 1.1, width: 0.67),
+            ],
+        ),
+        "od_seat": (
+            length: 0.25, volume: 0.52, room: 0.1,
+            layers: [
+                Burst(low: 410, high: 2300, attack: 0.0003, decay: 0.01, gain: 4),
+                Fm(from: 274, to: 119, glide: 0.012, ratio: 2.76, index: 3, fade: 0.006, attack: 0.0004, decay: 0.022, gain: 0.46),
+                Burst(at: 0.027, low: 225, high: 1170, attack: 0.0003, decay: 0.018, gain: 6),
+                Tone(at: 0.027, from: 163, to: 89, glide: 0.03, attack: 0.001, decay: 0.04, gain: 0.56),
+                Tone(at: 0.029, from: 720, to: 745, glide: 0.015, attack: 0.001, decay: 0.024, gain: 0.15),
+            ],
+        ),
+        // Skyfall windup.
+        "od_spin": (
+            length: 0.31, volume: 0.38, room: 0.15,
+            layers: [
+                Sweep(from: 340, to: 2400, glide: 0.106, q: 3.5, attack: 0.034, decay: 0.056, gain: 1.8),
+                Fm(from: 145, to: 286, glide: 0.112, ratio: 1.52, index: 2.2, fade: 0.071, attack: 0.028, decay: 0.06, gain: 0.65),
+                Tone(from: 81, to: 122, glide: 0.09, attack: 0.017, decay: 0.061, gain: 0.36),
+            ],
+        ),
+        // Reprisal. The three launches carry the attack. Leave room for the
+        // next round even when multiple targets take damage at once.
+        "od_lance": (
+            length: 0.51, volume: 0.48, room: 0,
+            layers: [Sample(file: "od-lance.wav")],
+        ),
+        "od_split": (
+            length: 0.51, volume: 0.54, room: 0,
+            layers: [Sample(file: "od-split.wav")],
+        ),
+        "od_finisher": (
+            length: 0.85, volume: 0.6, room: 0,
+            layers: [Sample(file: "od-finisher.wav")],
+        ),
+        "od_fracture": (
+            length: 0.55, volume: 0.34, room: 0,
+            layers: [Sample(file: "od-fracture.wav")],
+        ),
+        "od_recover": (
+            length: 0.56, volume: 0.23, room: 0,
+            layers: [Sample(file: "od-recover.wav")],
+        ),
+        "od_field": (
+            length: 1.15, volume: 0.59, room: 0,
+            layers: [Sample(file: "od-field.wav")],
+        ),
+        "od_collapse": (
+            length: 1.39, volume: 0.61, room: 0,
+            layers: [Sample(file: "od-collapse.wav")],
+        ),
+        "od_rupture": (
+            length: 0.775, volume: 0.455, room: 0,
+            layers: [Sample(file: "od-fracture.wav", speed: 0.71)],
+        ),
+        "od_settle": (
+            length: 0.358, volume: 0.21, room: 0,
+            layers: [Sample(file: "od-drift.wav", speed: 1.23)],
+        ),
+        "od_focus": (
+            length: 0.292, volume: 0.36, room: 0,
+            layers: [Sample(file: "od-recover.wav", speed: 1.92)],
+        ),
+        // Pilum. These four sections overlap for 74 ms at 60 Hz. Keep
+        // their gains linked and their speed at unity to preserve the ramp.
+        "od_charge": (
+            length: 0.3, volume: 0.33, room: 0,
+            layers: [Sample(file: "od-charge.wav")],
+        ),
+        "od_charge_mid": (
+            length: 0.3, volume: 0.33, room: 0,
+            layers: [Sample(file: "od-charge-mid.wav")],
+        ),
+        "od_charge_high": (
+            length: 0.367, volume: 0.33, room: 0,
+            layers: [Sample(file: "od-charge-high.wav")],
+        ),
+        "od_charged": (
+            length: 0.524, volume: 0.33, room: 0,
+            layers: [Sample(file: "od-charged.wav")],
+        ),
+        "od_disc": (
+            length: 0.61, volume: 0.51, room: 0,
+            layers: [Sample(file: "od-disc.wav")],
+        ),
+        "od_rush": (
+            length: 0.71, volume: 0.59, room: 0,
+            layers: [Sample(file: "od-rush.wav")],
+        ),
+        "od_shear": (
+            length: 0.44, volume: 0.41, room: 0,
+            layers: [Sample(file: "od-shear.wav")],
+        ),
+        "od_recall": (
+            length: 0.51, volume: 0.53, room: 0,
+            layers: [Sample(file: "od-recall.wav")],
+        ),
+        "od_drift": (
+            length: 0.44, volume: 0.45, room: 0,
+            layers: [Sample(file: "od-drift.wav")],
+        ),
+        "od_draw": (
+            length: 0.29, volume: 0.29, room: 0,
+            layers: [Sample(file: "od-recall.wav", speed: 1.76)],
+        ),
+        "od_crown": (
+            length: 0.793, volume: 0.56, room: 0,
+            layers: [Sample(file: "od-disc.wav", speed: 0.77)],
+        ),
+        "od_return": (
+            length: 0.422, volume: 0.24, room: 0,
+            layers: [Sample(file: "od-recall.wav", speed: 1.21)],
+        ),
+        "od_guard": (
+            length: 0.603, volume: 0.4, room: 0,
+            layers: [Sample(file: "od-shear.wav", speed: 0.73)],
+        ),
+        "od_bank": (
+            length: 0.331, volume: 0.29, room: 0,
+            layers: [Sample(file: "od-shear.wav", speed: 1.33)],
+        ),
+        "od_glance": (
+            length: 0.38, volume: 0.22, room: 0,
+            layers: [Sample(file: "od-shear.wav", speed: 1.16)],
+        ),
+        "od_skip": (
+            length: 0.46, volume: 0.45, room: 0.15,
+            layers: [
+                Burst(low: 560, high: 3600, attack: 0.0003, decay: 0.013, gain: 4.8),
+                Fm(from: 950, to: 1480, glide: 0.061, ratio: 1.71, index: 2, fade: 0.013, attack: 0.001, decay: 0.043, gain: 0.13),
+                Tone(from: 238, to: 112, glide: 0.018, attack: 0.001, decay: 0.054, gain: 0.55),
+                Sweep(from: 3600, to: 900, glide: 0.12, q: 3.5, attack: 0.002, decay: 0.09, gain: 0.47),
+            ],
+        ),
+        "od_strike": (
+            length: 0.25, volume: 0.57, room: 0.11,
+            layers: [
+                Burst(low: 300, high: 1900, attack: 0.0005, decay: 0.018, gain: 5),
+                Tone(from: 242, to: 90, glide: 0.022, attack: 0.001, decay: 0.038, gain: 0.6),
+                Patter(rate: 145, low: 1150, high: 4500, q: 3, ring: 0.006, attack: 0.002, decay: 0.055, gain: 1.4, width: 0.5),
+            ],
+        ),
+        // The recoil dives down, the recharge returns up through a fifth.
+        "od_dash": (
+            length: 0.68, volume: 0.69, room: 0.26,
+            layers: [
+                Sweep(from: 1850, to: 134, glide: 0.21, q: 0.8, attack: 0.005, decay: 0.12, gain: 3.6),
+                Tone(from: 233, to: 46, glide: 0.14, attack: 0.002, decay: 0.10, gain: 0.8),
+                Fm(from: 367, to: 86, glide: 0.21, ratio: 0.5, index: 3, fade: 0.11, attack: 0.001, decay: 0.084, gain: 0.29),
+                Patter(rate: 190, low: 700, high: 3400, q: 3, ring: 0.011, attack: 0.013, decay: 0.093, gain: 1.4, width: 0.83),
+            ],
+        ),
+        "od_ready": (
+            length: 0.79, volume: 0.62, room: 0.28,
+            layers: [
+                Sweep(from: 430, to: 2350, glide: 0.155, q: 2.7, attack: 0.019, decay: 0.08, gain: 1.4),
+                Stack(from: 196, to: 294, glide: 0.118, attack: 0.016, decay: 0.14, gain: 0.42, detune: 1.006, width: 0.46, partials: [(1, 1), (2, 0.63), (3, 0.14)]),
+                Tone(at: 0.103, from: 784, to: 880, glide: 0.035, attack: 0.005, decay: 0.119, gain: 0.24),
+                Tone(at: 0.103, from: 168, to: 120, glide: 0.034, attack: 0.001, decay: 0.059, gain: 0.32),
+            ],
+        ),
+        "od_parry": (
+            length: 0.56, volume: 0.51, room: 0.21,
+            layers: [
+                Fm(from: 366, to: 300, glide: 0.04, ratio: 2.44, index: 4.1, fade: 0.025, attack: 0.001, decay: 0.076, gain: 0.44),
+                Tone(from: 231, to: 102, glide: 0.04, attack: 0.001, decay: 0.071, gain: 0.72),
+                Sweep(from: 850, to: 3200, glide: 0.08, q: 1.4, attack: 0.001, decay: 0.04, gain: 2.5),
+            ],
+        ),
+        // Ascending broken chords for points, a wider octave on a streak.
+        "od_score": (
+            length: 0.36, volume: 0.61, room: 0.19,
+            layers: [
+                Fm(from: 587, to: 587, glide: 0.0, ratio: 2, index: 0.68, fade: 0.018, attack: 0.001, decay: 0.05, gain: 0.49),
+                Tone(from: 1175, to: 1175, glide: 0.0, attack: 0.001, decay: 0.061, gain: 0.12),
+                Tone(from: 343, to: 147, glide: 0.021, attack: 0.001, decay: 0.027, gain: 0.34),
+            ],
+        ),
+        // Spawn signals resolve before the longer chord for collecting a cache.
+        "od_spawn_boon": (
+            length: 1.14, volume: 0.61, room: 0.36,
+            layers: [
+                Sweep(from: 260, to: 4200, glide: 0.17, q: 1.5, attack: 0.025, decay: 0.082, gain: 1.6),
+                Tone(from: 98, to: 147, glide: 0.11, attack: 0.008, decay: 0.108, gain: 0.40),
+                Fm(at: 0.035, from: 587, to: 587, glide: 0.0, ratio: 2.003, index: 1.1, fade: 0.048, attack: 0.003, decay: 0.14, gain: 0.42, pan: -0.18),
+                Tone(at: 0.144, from: 880, to: 880, glide: 0.0, attack: 0.005, decay: 0.16, gain: 0.34, pan: 0.18),
+                Stack(at: 0.245, from: 1162, to: 1175, glide: 0.029, attack: 0.006, decay: 0.19, gain: 0.29, detune: 1.003, width: 0.65, partials: [(1, 1), (2, 0.25), (3, 0.06)]),
+                Patter(at: 0.24, rate: 78, low: 1700, high: 5400, q: 7, ring: 0.015, attack: 0.012, decay: 0.108, gain: 0.38, width: 0.9),
+            ],
+        ),
+        "od_spawn_repair": (
+            length: 0.72, volume: 0.54, room: 0.20,
+            layers: [
+                Tone(from: 480, to: 523, glide: 0.034, attack: 0.006, decay: 0.082, gain: 0.48),
+                Stack(at: 0.113, from: 627, to: 659, glide: 0.035, attack: 0.008, decay: 0.119, gain: 0.43, detune: 1.004, width: 0.36, partials: [(1, 1), (2, 0.27)]),
+                Sweep(from: 430, to: 1700, glide: 0.14, q: 2.1, attack: 0.016, decay: 0.05, gain: 0.65),
+            ],
+        ),
+        "od_spawn_wake": (
+            length: 0.86, volume: 0.57, room: 0.25,
+            layers: [
+                Sweep(from: 180, to: 2650, glide: 0.22, q: 2.3, attack: 0.012, decay: 0.105, gain: 1.4),
+                Fm(from: 220, to: 440, glide: 0.17, ratio: 2, index: 1.6, fade: 0.083, attack: 0.014, decay: 0.138, gain: 0.49),
+                Tone(at: 0.153, from: 660, to: 659, glide: 0.06, attack: 0.008, decay: 0.121, gain: 0.24),
+            ],
+        ),
+        "od_spawn_salvage": (
+            length: 0.22, volume: 0.30, room: 0.07,
+            layers: [
+                Fm(from: 1318, to: 988, glide: 0.033, ratio: 2.01, index: 0.45, fade: 0.008, attack: 0.002, decay: 0.031, gain: 0.35),
+                Tone(from: 659, to: 494, glide: 0.034, attack: 0.003, decay: 0.03, gain: 0.2),
+            ],
+        ),
+        "od_cache": (
+            length: 0.92, volume: 0.54, room: 0.32,
+            layers: [
+                Tone(from: 294, to: 294, glide: 0.0, attack: 0.003, decay: 0.14, gain: 0.47),
+                Tone(at: 0.038, from: 440, to: 440, glide: 0.0, attack: 0.002, decay: 0.12, gain: 0.4, pan: -0.25),
+                Tone(at: 0.082, from: 587, to: 587, glide: 0.0, attack: 0.002, decay: 0.14, gain: 0.33, pan: 0.25),
+                Stack(at: 0.13, from: 880, to: 880, glide: 0.0, attack: 0.002, decay: 0.16, gain: 0.28, detune: 1.002, width: 0.6, partials: [(1, 1), (2, 0.2)]),
+                Patter(rate: 150, low: 750, high: 3900, q: 5, ring: 0.018, attack: 0.01, decay: 0.15, gain: 0.62, width: 0.78),
+            ],
+        ),
+        "od_break": (
+            length: 1.65, volume: 0.54, room: 0.48,
+            layers: [
+                Burst(low: 460, high: 3100, attack: 0.0008, decay: 0.039, gain: 6),
+                Roll(from: 1300, to: 140, glide: 0.57, attack: 0.003, decay: 0.31, gain: 1.5, swell: 9, depth: 0.68, seed: 6207),
+                Tone(from: 180, to: 42, glide: 0.19, attack: 0.003, decay: 0.19, gain: 0.85),
+                Fm(at: 0.12, from: 90, to: 73, glide: 0.12, ratio: 0.5, index: 4.2, fade: 0.18, attack: 0.004, decay: 0.32, gain: 0.67),
+                Stack(at: 0.146, from: 138, to: 147, glide: 0.06, attack: 0.03, decay: 0.29, gain: 0.26, detune: 1.018, width: 0.6, partials: [(1, 1), (1.5, 0.7), (2, 0.56), (3, 0.42)]),
+                Patter(at: 0.063, rate: 94, low: 660, high: 3600, q: 3, ring: 0.018, attack: 0.02, decay: 0.23, gain: 1.5, width: 0.88),
+            ],
+        ),
+    },
+)

@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [workspace]
 
 [dependencies]
+bytemuck = { version = "1", features = ["derive"] }
 mc-mode-sdk = { path = "../../.meridian/crates/mc-mode-sdk" }
 
 [profile.release]

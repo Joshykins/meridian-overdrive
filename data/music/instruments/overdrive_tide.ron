@@ -1,0 +1,16 @@
+// A slow, asymmetric pulse-width sweep under the chord changes.
+Synth((
+    oscs: [
+        (wave: Pulse, gain: 0.35, shape: 0.3, unison: 2, detune: 7.0, width: 0.8),
+        (wave: Saw, gain: 0.44, unison: 3, detune: 15.0, width: 0.98),
+        (wave: Sine, gain: 0.28, octave: 1, fine: -2.0),
+    ],
+    filter: (cutoff: 760.0, resonance: 0.16, env: 1.05, keytrack: 0.64, velocity: 0.49),
+    amp: (a: 0.16, d: 0.71, s: 0.73, r: 0.49),
+    mod_env: (a: 0.27, d: 1.1, s: 0.2, r: 0.59),
+    lfos: [
+        (to: Shape, rate: 0.183, amount: 0.32),
+        (to: Cutoff, rate: 0.105, amount: 0.42),
+    ],
+    velocity: 0.73,
+))

@@ -1,0 +1,13 @@
+// Tight fundamental with a hollow FM overtone that opens on the offbeat.
+Synth((
+    oscs: [
+        (wave: Sine, gain: 0.75, retrigger: true),
+        (wave: Fm, gain: 0.51, shape: 0.38, ratio: 2.0, octave: 1, retrigger: true),
+        (wave: Saw, gain: 0.32, octave: 1, fine: 4.0),
+    ],
+    filter: (mode: LowPass4, cutoff: 331.0, resonance: 0.33, env: 1.92, keytrack: 0.3, velocity: 0.9, drive: 0.32),
+    amp: (a: 0.003, d: 0.34, s: 0.72, r: 0.064),
+    mod_env: (a: 0.004, d: 0.24, s: 0.12, r: 0.081),
+    lfos: [(to: Cutoff, rate: 1.0, sync: true, amount: -0.79)],
+    mono: true, glide: 0.019, velocity: 0.53,
+))

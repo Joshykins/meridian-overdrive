@@ -1,0 +1,8 @@
+// Three flight districts and the Caldera arena for Overdrive.
+(
+    biome: Coastal,
+    mode: Some("overdrive"),
+    climate: Temperate,
+    weather: Clear,
+    time: Morning,
+)

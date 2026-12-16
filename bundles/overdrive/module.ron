@@ -2,5 +2,5 @@
     kind: Mod,
     id: "overdrive",
     name: "Overdrive",
-    version: "1.2.0",
+    version: "6.1.0",
 )

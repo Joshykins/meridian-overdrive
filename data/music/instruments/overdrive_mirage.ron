@@ -1,0 +1,15 @@
+// A plucked string with a short metallic attack and slow vibrato.
+Synth((
+    oscs: [
+        (wave: Fm, ratio: 3.015, gain: 0.66, shape: 0.34, retrigger: true),
+        (wave: Triangle, gain: 0.39, octave: 1, fine: -9.0),
+        (wave: Noise, gain: 0.024),
+    ],
+    filter: (cutoff: 1010.0, resonance: 0.26, env: 2.44, keytrack: 0.74, velocity: 1.0),
+    amp: (a: 0.003, d: 0.51, s: 0.24, r: 0.15),
+    mod_env: (a: 0.002, d: 0.175, s: 0.045, r: 0.084),
+    lfos: [(to: Pitch, rate: 4.03, amount: 0.146, delay: 0.27)],
+    velocity: 0.8,
+    punch: 0.38,
+    punch_time: 0.022,
+))
