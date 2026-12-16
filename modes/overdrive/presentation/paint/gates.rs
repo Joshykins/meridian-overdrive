@@ -1,7 +1,7 @@
 use super::*;
 
 impl Studio {
-    pub(in crate::ui::arena) fn gates(&self, ui: &mut Ui, field: Rect, seat: usize) {
+    pub(crate) fn gates(&self, ui: &mut Ui, field: Rect, seat: usize) {
         let b = self.rt.guest.backend();
         if b.progress.midwave != EXITING {
             return;

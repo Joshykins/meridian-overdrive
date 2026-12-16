@@ -571,7 +571,7 @@ impl Studio {
 
     pub(super) fn draft(&mut self, ui: &mut Ui, field: Rect) -> Result<bool, String> {
         self.draft_time += ui.dt;
-        let duration = mc_render::tune!("overdrive.cache_seconds", 0.40).clamp(0., 0.8);
+        let duration = tune!("overdrive.cache_seconds", 0.40).clamp(0., 0.8);
         if self.draft_time < duration && self.selection.is_none() {
             if let Some(contact) = self
                 .rt
@@ -712,7 +712,7 @@ impl Studio {
                 return Ok(false);
             }
             if ui.interactive && !self.staged_still {
-                let duration = mc_render::tune!("overdrive.boon_seconds", 0.58).clamp(0.1, 1.5);
+                let duration = tune!("overdrive.boon_seconds", 0.58).clamp(0.1, 1.5);
                 *t += ui.dt.clamp(0.0, 0.1) / duration;
             }
             if *t >= 1.0 {

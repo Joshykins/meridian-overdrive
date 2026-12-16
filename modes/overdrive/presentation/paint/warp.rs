@@ -2,7 +2,7 @@
 //! The guest keeps flying the real hulls. The peak covers both sides of the map swap.
 use super::*;
 
-pub(in crate::ui::arena) fn warp(ui: &mut Ui, field: Rect, sprites: &[Sprite]) {
+pub(crate) fn warp(ui: &mut Ui, field: Rect, sprites: &[Sprite]) {
     let Some(fx) = sprites.iter().find(|s| s.kind == WARP_FX) else {
         return;
     };
@@ -18,7 +18,7 @@ pub(in crate::ui::arena) fn warp(ui: &mut Ui, field: Rect, sprites: &[Sprite]) {
         exit.powi(3),
     );
     let tint = fx.tint;
-    let gain = mc_render::tune!("overdrive.warp_glow", 1.).clamp(0., 2.);
+    let gain = tune!("overdrive.warp_glow", 1.).clamp(0., 2.);
     let screen = Rect::new(0., 0., ui.size.x, ui.size.y);
     let veil = (power * 1.48).min(1.);
     ui.fill(screen, rgb(0x030a1c, veil * veil));

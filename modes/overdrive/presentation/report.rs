@@ -24,7 +24,7 @@ impl Studio {
             _ => ("Paused", ICE),
         };
         if self.practice {
-            ui.fill(field, crate::ui::ink(0.66));
+            ui.fill(field, mc_view::ui::ink(0.66));
         } else {
             ui.veil(0.68);
         }

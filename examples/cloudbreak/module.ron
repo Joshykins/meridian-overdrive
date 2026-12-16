@@ -1,0 +1,6 @@
+(
+    kind: Map,
+    id: "cloudbreak",
+    name: "Cloudbreak",
+    version: "1.0.0",
+)

@@ -1,0 +1,9 @@
+(
+    order: 1,
+    name: "Overdrive",
+    genre: "Roguelite shooter  ·  Solo or online co-op",
+    color: 0x62f4ff,
+    hook: "Cross four biomes and take down five bosses.",
+    description: "Fly solo or team up with up to three friends online. Choose a fighter, then chart a route through each sector. Hunt convoys, intercept fighters or blind sensors to earn boons from the units you choose. Battle through the reef, mesa and glacier to reach Oblivion in the Caldera. Combine boons, level your artifact and spend renown on permanent upgrades before each solo flight.",
+    source: "https://github.com/Joshykins/meridian-overdrive",
+)

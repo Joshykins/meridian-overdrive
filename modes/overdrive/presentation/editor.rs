@@ -1,38 +1,12 @@
 //! Practice-only controls. Saved experiments never affect the campaign.
 use super::*;
 
-fn preset_file() -> Result<std::path::PathBuf, String> {
-    Ok(crate::settings::config_dir()
-        .ok_or("Settings unavailable")?
-        .join("overdrive.ron"))
+pub(super) fn load_preset(_rt: &Runtime) -> Result<Option<OptionValues>, String> {
+    mc_view::call(mc_view::Request::LoadPreset)
 }
-
-pub(super) fn load_preset(rt: &Runtime) -> Result<Option<OptionValues>, String> {
-    let path = preset_file()?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut v: OptionValues = ron::from_str(&text).map_err(|e| e.to_string())?;
-    // Migrate older studio saves without reintroducing run length or difficulty.
-    for key in ["route", "waves", "seconds", "missions"] {
-        v.0.remove(key);
-    }
-    rt.def
-        .options
-        .resolve(&v)
-        .map(Some)
-        .map_err(|e| e.to_string())
+fn save_preset(v: &OptionValues) -> Result<(), String> {
+    mc_view::call(mc_view::Request::SavePreset(v.clone()))
 }
-
-fn save_preset(values: &OptionValues) -> Result<(), String> {
-    let path = preset_file()?;
-    let text = ron::ser::to_string_pretty(values, ron::ser::PrettyConfig::default())
-        .map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| e.to_string())
-}
-
 impl Studio {
     pub(super) fn editor(&mut self, ui: &mut Ui, panel: Rect) -> Result<(bool, bool), String> {
         ui.fill(panel, rgb(0x0e1929, 1.0));
@@ -227,26 +201,7 @@ impl Studio {
             ButtonKind::Secondary,
             true,
         ) {
-            // Replace only a fully checked and initialised instance. A broken
-            // external build leaves the current practice run usable.
-            self.notice = match Runtime::load("overdrive", true, FIELDS).and_then(|mut rt| {
-                rt.restart(&self.values, 1, true)?;
-                Ok(rt)
-            }) {
-                Ok(rt) => {
-                    self.values = rt
-                        .def
-                        .options
-                        .resolve(&self.values)
-                        .map_err(|e| e.to_string())?;
-                    self.rt = rt;
-                    self.selection = None;
-                    self.pending = 0;
-                    self.elapsed = 0.0;
-                    "Bundle reloaded   /   Practice restarted".into()
-                }
-                Err(e) => format!("Reload failed   /   {e}"),
-            };
+            self.reload = true;
         }
         let exit = ui.button(
             id("arena-exit", 0),

@@ -95,7 +95,7 @@ pub(super) fn compare(ui: &mut Ui, b: Rect, id: u8, rank: u8, old: u8, new: u8) 
 }
 
 // The HUD font atlas doesn't include a right arrow.
-pub(in crate::ui::arena) fn rank_arrow(ui: &mut Ui, x: f32, y: f32) {
+pub(crate) fn rank_arrow(ui: &mut Ui, x: f32, y: f32) {
     let arrow = Vec2::new(x + 7., y);
     ui.stroke(arrow - Vec2::X * 15., arrow, 2., rgb(GAIN, 1.));
     for sign in [-1., 1.] {

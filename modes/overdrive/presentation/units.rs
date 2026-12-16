@@ -1,14 +1,11 @@
 //! Native model instances for guest-controlled pilots, bosses and encounters.
 //! The guest owns all movement and hits. Model choices never alter collision.
 use super::world::Scene;
-use bytemuck::Zeroable;
+
 use glam::{Vec2, Vec3};
-use mc_data::{Blueprints, MoveLayer, ShieldKind, UnitBlueprint};
-use crate::ui::arena::protocol::{Sprite, BASE, CORE, NODE, PILOT, PLANE, RING, SHIP, STRUCTURE, TURRET};
-use mc_sim::{
-    mirror::{ShieldInstance, UnitInstance, SHIELD_LOOK_SHIFT},
-    RenderFrame,
-};
+
+use crate::protocol::{Sprite, BASE, CORE, NODE, PILOT, PLANE, RING, SHIP, STRUCTURE, TURRET};
+use mc_view::scene::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Shrike, Injunction, Rebuke, Maul and Finality. Their native radii match
@@ -126,7 +123,7 @@ pub(super) fn populate(
     let mut previous = [None; SLOTS];
     for u in frame.units.drain(..) {
         if let Some(slot) = previous.get_mut(u.unit_id.wrapping_sub(FIRST_ID) as usize) {
-            *slot = Some((u.blueprint, Vec3::from(u.pos), u.heading, u._pad2[1]));
+            *slot = Some((u.blueprint, Vec3::from(u.pos), u.heading, u.bank[1]));
         }
     }
     frame.shields.clear();
@@ -249,7 +246,7 @@ pub(super) fn populate(
             prev_heading: facing,
             turret_yaw: turret,
             prev_turret_yaw: turret,
-            _pad2: [bank, bank + (lean - bank) * 0.25],
+            bank: [bank, bank + (lean - bank) * 0.25],
             radius,
             health: if s.kind == PILOT {
                 1.0
@@ -257,15 +254,11 @@ pub(super) fn populate(
                 f32::from(s.strength.min(100)) / 100.0
             },
             build: 1.0,
-            ..UnitInstance::zeroed()
+            ..UnitInstance::default()
         });
         let dome = s.kind == BASE && s.shield & 128 != 0;
         if dome || s.kind == PILOT && s.shield > 0 {
-            let look = bp
-                .visual
-                .effects
-                .shield_look
-                .unwrap_or(blueprints.factions[bp.faction.0 as usize].shield_look);
+            let look = bp.shield_look;
             let open = (f32::from(s.shield) / 6.0).min(1.0);
             frame.shields.push(ShieldInstance {
                 pos: pos.to_array(),
@@ -288,7 +281,7 @@ pub(super) fn populate(
                 open,
                 prev_open: open,
                 health: 1.0,
-                ..ShieldInstance::zeroed()
+                ..ShieldInstance::default()
             });
         }
     }
@@ -296,13 +289,50 @@ pub(super) fn populate(
 
 #[cfg(test)]
 mod tests {
+    fn catalog() -> Blueprints {
+        use mc_view::scene as v;
+        let book = mc_data::Blueprints::load(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.meridian/data"),
+        )
+        .unwrap();
+
+        use mc_data::MoveLayer;
+        v::Blueprints {
+            units: book
+                .units
+                .iter()
+                .map(|bp| v::UnitBlueprint {
+                    key: bp.key.clone(),
+                    id: v::BlueprintId(bp.id.0),
+                    radius: bp.radius,
+                    height: bp.height,
+                    tech: bp.tech,
+                    shield_look: bp
+                        .visual
+                        .effects
+                        .shield_look
+                        .unwrap_or(book.factions[bp.faction.0 as usize].shield_look)
+                        as u32,
+                    motion: bp.motion.map(|m| v::Motion {
+                        layer: match m.layer {
+                            MoveLayer::Air => v::MoveLayer::Air,
+                            MoveLayer::Naval => v::MoveLayer::Naval,
+                            MoveLayer::Littoral => v::MoveLayer::Littoral,
+                            MoveLayer::Hover => v::MoveLayer::Hover,
+                            _ => v::MoveLayer::Ground,
+                        },
+                    }),
+                })
+                .collect(),
+        }
+    }
+
     use super::*;
 
     #[test]
     fn all_models_exist_and_follow_their_surface_slot_and_heading() {
-        let book = Blueprints::load(&Blueprints::locate_data_dir().unwrap()).unwrap();
-        let scene =
-            Scene::read(include_str!("../src/scene.ron")).unwrap();
+        let book = catalog();
+        let scene = Scene::read(include_str!("../src/scene.ron")).unwrap();
         for (i, key) in scene.patrons.iter().enumerate() {
             assert!(book.unit_by_key(key).is_some(), "{key}");
             assert!(!scene.patrons[..i].contains(key), "{key}");
@@ -336,12 +366,18 @@ mod tests {
                 );
                 let hull = [&scene.models[0], &scene.hulls[0], &scene.hulls[1]][faction];
                 let pilot = &frame.units[0];
-                assert_eq!(pilot.blueprint, u32::from(book.id_of(hull).unwrap().0));
+                assert_eq!(
+                    pilot.blueprint,
+                    u32::from(book.unit_by_key(hull).unwrap().id.0)
+                );
                 assert!((pilot.heading + 0.7).abs() < 1.0e-5);
                 assert_eq!(frame.units.len(), 6);
                 for (i, model) in [1, 3, 4, 5, 7].into_iter().enumerate() {
                     let u = &frame.units[i + 1];
-                    assert_eq!(u.blueprint, u32::from(book.id_of(&keys[model]).unwrap().0));
+                    assert_eq!(
+                        u.blueprint,
+                        u32::from(book.unit_by_key(&keys[model]).unwrap().id.0)
+                    );
                     assert_eq!(u.unit_id, ENCOUNTERS + i as u32);
                     assert_eq!(u.pos[2], if i == 4 { 90.0 } else { 0.0 });
                 }
@@ -351,9 +387,8 @@ mod tests {
 
     #[test]
     fn a_downed_pilot_does_not_shift_the_other_fighters() {
-        let book = Blueprints::load(&Blueprints::locate_data_dir().unwrap()).unwrap();
-        let scene =
-            Scene::read(include_str!("../src/scene.ron")).unwrap();
+        let book = catalog();
+        let scene = Scene::read(include_str!("../src/scene.ron")).unwrap();
         let mut frame = RenderFrame::default();
         let pilots = [2, 0].map(|seat| Sprite {
             kind: PILOT,
@@ -375,13 +410,16 @@ mod tests {
         );
         assert_eq!(frame.units.len(), 2);
         for (unit, key) in frame.units.iter().zip(&scene.hulls) {
-            assert_eq!(unit.blueprint, u32::from(book.id_of(key).unwrap().0));
+            assert_eq!(
+                unit.blueprint,
+                u32::from(book.unit_by_key(key).unwrap().id.0)
+            );
         }
     }
 
     #[test]
     fn aircraft_face_their_targets_and_keep_trails_and_shields_by_seat() {
-        let book = Blueprints::load(&Blueprints::locate_data_dir().unwrap()).unwrap();
+        let book = catalog();
         let mut frame = RenderFrame::default();
         let mut scene = Scene::default();
         fn formation(scene: &Scene, boss: u8) -> Formation<'_> {
@@ -427,7 +465,7 @@ mod tests {
             for (u, slot) in [(fighter, 0), (target, 1 + usize::from(boss))] {
                 assert_eq!(
                     u.blueprint,
-                    u32::from(book.id_of(&scene.models[slot]).unwrap().0)
+                    u32::from(book.unit_by_key(&scene.models[slot]).unwrap().id.0)
                 );
             }
         }
@@ -445,7 +483,7 @@ mod tests {
         assert_eq!(frame.units.len(), 1);
         assert!(frame.shields.is_empty());
         assert_eq!(frame.units[0].prev_pos, [0.0, -100.0, 70.0]);
-        assert_ne!(frame.units[0]._pad2[1], 0.0);
+        assert_ne!(frame.units[0].bank[1], 0.0);
         pilot.x = 200;
         populate(
             &mut frame,

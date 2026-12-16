@@ -5,9 +5,10 @@
     runtime: Wasm(fuel_per_tick: 8000000),
     engine: (abi: 1),
     game: Some((
-        api: 1, host: Canvas, presentation: "flight_deck.v1", default_map: "skyline",
+        api: 1, host: Canvas, presentation: "view.v1", default_map: "skyline",
         banks: [
             "bank.self.career.1.best",
+            "bank.self.career.1.rewards",
             "bank.self.career.1.twin",
             "bank.self.career.1.renown",
             "bank.self.career.1.spent",

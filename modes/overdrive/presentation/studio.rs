@@ -1,64 +1,20 @@
-use super::{arcade::previews, lineup, palette, pen};
-use super::{id, mode_kit::options, rgb, type_scale, ButtonKind, Input, Key, Rect, Ui};
-use crate::audio::Sfx;
 use glam::Vec2;
-use mc_map::{bake::SKYLINE_AIRFIELDS, MapFile};
+use mc_view::ui::*;
+const SKYLINE_AIRFIELDS: [[i32; 2]; 4] = [[800, 1200], [1600, 5296], [2400, 9392], [3200, 13488]];
 use mc_mode::{OptionValues, Text};
 use mc_script_abi::inbox;
 use protocol::*;
 use runtime::Runtime;
 use std::sync::Arc;
-use winit::keyboard::KeyCode;
 
 const LANES: [&str; 4] = ["Reef", "Mesa", "Glacier", "Caldera"];
 const ICE: u32 = 0x61ecff;
 const GOLD: u32 = 0xffbf69;
 const WHITE: u32 = 0xf0f7ff;
 const DIM: u32 = 0x9caeca;
-const FIELDS: &[&str] = &[
-    "bank.self.career.1.best",
-    "bank.self.career.1.twin",
-    "bank.self.career.1.renown",
-    "bank.self.career.1.spent",
-    "bank.self.career.1.hull",
-    "bank.self.career.1.drive",
-    "bank.self.career.1.power",
-    "bank.self.career.1.rescue",
-    "bank.self.career.1.refit",
-    "bank.self.career.1.spark",
-    "bank.self.career.1.shell",
-    "bank.self.career.1.artifact",
-    "bank.self.career.1.clear",
-    "bank.self.career.1.loader",
-    "bank.self.career.1.reactor",
-    "bank.self.career.1.tractor",
-    "bank.self.career.1.patch",
-    "bank.self.career.1.artifacts",
-    "bank.self.career.1.vane",
-    "bank.self.career.1.lens",
-    "bank.self.career.1.aegis",
-    "bank.self.career.1.ledger",
-    "bank.self.career.1.coil",
-    "bank.self.career.1.talon",
-];
-pub(crate) const MAP: &str = "skyline";
-
-pub(crate) fn supported(mode: Option<&str>, map: &MapFile) -> bool {
-    mode == Some("overdrive") && map.size_tiles() == (2, 8)
-}
-
-fn flight_map() -> Result<Arc<MapFile>, String> {
-    let path = crate::setup::find_map(Some(MAP))?;
-    let map = MapFile::open(&path).map_err(|e| e.to_string())?;
-    if !supported(crate::setup::map_config(&map).mode.as_deref(), &map) {
-        return Err("Skyline requires a 4 × 16 km Overdrive map.".into());
-    }
-    Ok(Arc::new(map))
-}
-
-pub(crate) struct Arena(Result<Box<Studio>, String>);
 struct Studio {
-    layer: Option<Box<super::game_player::Session>>,
+    world: world::World,
+    reload: bool,
     rt: Runtime,
     values: OptionValues,
     practice: bool,
@@ -73,345 +29,11 @@ struct Studio {
     notice: String,
     selection: Option<(usize, f32)>,
     staged_still: bool,
-    destination: Option<Arc<MapFile>>,
+    advance: usize,
+    destination: bool,
     chart: Option<String>,
     briefing: usize,
     callsign: String,
-}
-
-impl Arena {
-    pub(crate) fn official(id: &str) -> Self {
-        Self(
-            Runtime::load(id, false, FIELDS)
-                .and_then(|rt| Studio::with_runtime(rt, false))
-                .map(Box::new),
-        )
-    }
-
-    pub(crate) fn open(practice: bool) -> Self {
-        Self(Studio::new(practice).map(Box::new))
-    }
-
-    /// Arcade screenshot fixtures use the real packed guest without a bank.
-    pub(crate) fn staged(spec: &str) -> Result<Self, String> {
-        let mut s = Studio::new(true)?;
-        s.practice = spec == "studio";
-        s.staged_still = matches!(spec, "boon-install" | "boon-spawn");
-        s.paused = spec == "hangar";
-        s.values = s.rt.def.options.defaults();
-        s.notice.clear();
-        let weapon_preview = match spec {
-            "shrike" | "convergence" => Some(0),
-            "reprisal" => Some(1),
-            "pilum" => Some(2),
-            _ => None,
-        };
-        if let Some(kit) = weapon_preview {
-            s.staged_still = true;
-            s.values.0.insert("weapon".into(), kit);
-            s.values.0.insert("airframe".into(), kit);
-        }
-        if s.paused {
-            s.chart = route_chart();
-        }
-        s.rt.restart_seeded(
-            &s.values,
-            1,
-            !matches!(spec, "refit" | "hangar" | "routes" | "warp"),
-            41,
-        )?;
-        if let Some(kit) = weapon_preview {
-            s.rt.event(inbox::SIGNAL, "boss", 1);
-            for tick in 0..160 {
-                let key = match kit {
-                    0 if spec == "convergence" && tick == 114 => SPECIAL,
-                    2 if tick == 135 => SPECIAL,
-                    2 if tick % 15 == 0 => PRIMARY,
-                    2 => 0,
-                    _ if tick >= 128 => PRIMARY,
-                    _ => 0,
-                };
-                s.rt.step(&[AUTO | key; 4], (600, 200))?;
-            }
-            return Ok(Self(Ok(Box::new(s))));
-        }
-        if spec == "gates" {
-            s.staged_still = true;
-            let b = s.rt.guest.backend_mut();
-            b.progress.midwave = EXITING;
-            b.sprites.retain(|s| matches!(s.kind, PILOT | LOADOUT_FX));
-            for p in &mut b.sprites {
-                p.y = 265;
-            }
-            for (i, reward) in [1, 4, WAKE_DEPOT].into_iter().enumerate() {
-                b.sprites.push(Sprite {
-                    kind: GATE,
-                    x: 220 + i as i16 * 380,
-                    y: 265,
-                    radius: GATE_RADIUS as u16,
-                    shield: reward,
-                    strength: [PLANE, STRUCTURE, SHIP][i],
-                    angle: 1,
-                    ..Default::default()
-                });
-            }
-            return Ok(Self(Ok(Box::new(s))));
-        }
-        if matches!(spec, "routes" | "warp") {
-            s.rt.event(inbox::CLICK, "", LAUNCH);
-            s.rt.step(&[AUTO; 4], (600, 200))?;
-            if spec == "warp" {
-                s.staged_still = true;
-                s.rt.event(inbox::CLICK, "", 1);
-                for _ in 0..8 {
-                    s.rt.step(&[AUTO; 4], (600, 200))?;
-                }
-            }
-            return Ok(Self(Ok(Box::new(s))));
-        }
-        if spec == "refit" {
-            return Ok(Self(Ok(Box::new(s))));
-        }
-        if let Some(boss) = spec.strip_prefix("guardian-") {
-            let mut parts = boss.split('-');
-            let id = parts.next().and_then(|v| v.parse().ok()).unwrap_or(5);
-            let phase = parts.next().and_then(|v| v.parse().ok()).unwrap_or(2);
-            s.rt.event(inbox::SIGNAL, "boss", id);
-            s.rt.event(inbox::SIGNAL, "stage", phase);
-            for _ in 0..311 {
-                s.rt.step(&[AUTO | PRIMARY; 4], (600, 200))?;
-            }
-            return Ok(Self(Ok(Box::new(s))));
-        }
-        if matches!(spec, "boon" | "lost" | "won") || spec.starts_with("boon-") {
-            for _ in 0..12000 {
-                let mut buttons = AUTO | PRIMARY;
-                if let Some(cache) =
-                    s.rt.guest
-                        .backend()
-                        .sprites
-                        .iter()
-                        .find(|x| x.kind == CACHE)
-                {
-                    if let Some(p) =
-                        s.rt.guest
-                            .backend()
-                            .sprites
-                            .iter()
-                            .find(|x| x.kind == PILOT)
-                    {
-                        if (cache.x - p.x).abs() > 8 {
-                            buttons |= if cache.x < p.x { LEFT } else { RIGHT };
-                        }
-                    }
-                }
-                s.rt.step(&[buttons; 4], (600, 200))?;
-                if spec == "boon-spawn"
-                    && s.rt
-                        .guest
-                        .backend()
-                        .sprites
-                        .iter()
-                        .any(|spr| spr.kind == CACHE && spr.strength == 14)
-                {
-                    return Ok(Self(Ok(Box::new(s))));
-                }
-                if s.status().phase == CHOICE {
-                    break;
-                }
-            }
-            s.draft_time = 1.0;
-            if s.status().phase != CHOICE {
-                return Err("No boon offered".into());
-            }
-            if spec == "boon-rank" {
-                let b = s.rt.guest.backend_mut();
-                b.status.choices = [7, 14, 29];
-                b.log.offers = [2, 1, 1, 0];
-                b.mission.offers = [2, 2, 1];
-                b.log.levels[7] = 1;
-                b.log.levels[14] = 1;
-                b.log.picks = 2;
-                b.progress.ranks = [1, 1, 0];
-            } else if matches!(spec, "boon-duo" | "boon-install") {
-                let b = s.rt.guest.backend_mut();
-                b.status.choices = [12, FIRST_DUO + 3, 25];
-                b.log.offers = [1, 0, 2, 0];
-                b.mission.offers = [1; 3];
-                b.log.levels[1] = 1;
-                b.log.levels[9] = 1;
-                b.log.picks = 2;
-                b.progress.ranks = [2, 0, 0];
-                if spec == "boon-install" {
-                    s.selection = Some((1, 0.56));
-                }
-            } else if let Some(index) = spec.strip_prefix("boon-") {
-                // Preview a triplet of cards with predictable rarities, without a career.
-                let n = index
-                    .parse::<u8>()
-                    .ok()
-                    .filter(|n| (1..=12).contains(n))
-                    .ok_or("Use boon-1 through boon-12")?;
-                let b = s.rt.guest.backend_mut();
-                b.status.choices = [n, n + 12, n + 24];
-                b.log.offers = [(n - 1) % 4, n % 4, (n + 1) % 4, 0];
-                b.mission.offers = [1; 3];
-            } else if spec != "boon" {
-                let b = s.rt.guest.backend_mut();
-                b.status.phase = if spec == "lost" { LOST } else { WON };
-                b.status.hp[0] = if spec == "lost" { 0 } else { 4 };
-                b.log.levels[1..=20].fill(1);
-                b.log.picks = 22;
-                b.progress.ranks = [12, 8, 0];
-                for i in 1..=20 {
-                    b.log.rarities[i] = (i % 4) as u8;
-                }
-                b.log.legends = 31;
-                b.log.earned = 340;
-                b.log.experience[0] = 9;
-                b.deck.balance = 577;
-                b.mission.links = 5;
-            }
-        } else if !s.paused {
-            if matches!(spec, "assault" | "paused" | "mesa" | "reef") {
-                s.rt.event(
-                    inbox::SIGNAL,
-                    "base",
-                    match spec {
-                        "reef" => 1,
-                        "mesa" => 2,
-                        _ => 3,
-                    },
-                );
-            }
-            for _ in 0..if matches!(spec, "assault" | "paused" | "mesa" | "reef") {
-                248
-            } else {
-                130
-            } {
-                s.rt.step(&[AUTO | PRIMARY; 4], (600, 200))?;
-            }
-        }
-        s.paused |= spec == "paused";
-        Ok(Self(Ok(Box::new(s))))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn draw(&mut self, ui: &mut Ui) -> bool {
-        self.draw_with_previews(ui, None)
-    }
-
-    pub(crate) fn chart_urls(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().flat_map(|s| s.chart.as_deref())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn selected_fighter(&self) -> u8 {
-        self.0.as_ref().unwrap().option("airframe")
-    }
-
-    pub(crate) fn take_destination(&mut self) -> Option<Arc<MapFile>> {
-        self.0.as_mut().ok()?.destination.take()
-    }
-
-    pub(crate) fn draw_with_previews(
-        &mut self,
-        ui: &mut Ui,
-        charts: Option<&mut previews::Previews>,
-    ) -> bool {
-        // Replace the range's map annotations or the Arcade director's fade.
-        ui.o.clear();
-        match &mut self.0 {
-            Ok(s) => match s.draw(ui, charts) {
-                Ok(exit) => {
-                    if !exit {
-                        if let Some(layer) = s.layer.as_mut() {
-                            let b = s.rt.guest.backend();
-                            layer.draw_overlay(
-                                ui,
-                                &[
-                                    ("tick", s.rt.tick),
-                                    ("seconds", s.rt.tick / HZ),
-                                    ("score", b.status.score),
-                                    ("phase", b.status.phase.into()),
-                                    ("wave", b.status.wave),
-                                    ("kills", b.progress.kills),
-                                    ("hull", b.status.hp[0].into()),
-                                    ("renown", b.progress.renown),
-                                ],
-                            );
-                        }
-                    }
-                    return exit;
-                }
-                Err(e) => self.0 = Err(e),
-            },
-            Err(message) => {
-                ui.fill(
-                    Rect::new(0.0, 0.0, ui.size.x, ui.size.y),
-                    rgb(0x060b16, 0.97),
-                );
-                let c = ui.size * 0.5;
-                ui.text_centred(
-                    c.x,
-                    c.y - 90.0,
-                    type_scale::TITLE,
-                    rgb(WHITE, 1.0),
-                    "Game unavailable",
-                );
-                ui.text_fit(
-                    c.x,
-                    c.y - 35.0,
-                    ui.size.x * 0.8,
-                    type_scale::BODY,
-                    rgb(GOLD, 1.0),
-                    message,
-                );
-                if ui.button(
-                    id("arena-back", 0),
-                    Rect::new(c.x - 100.0, c.y, 200.0, 44.0),
-                    "Back",
-                    ButtonKind::Secondary,
-                    true,
-                ) || ui.input.key(Key::Escape)
-                {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-}
-
-pub(crate) fn staged_flight(spec: &str) -> bool {
-    spec.starts_with("guardian-")
-        || spec.starts_with("boon-")
-        || matches!(
-            spec,
-            "shrike"
-                | "convergence"
-                | "reprisal"
-                | "pilum"
-                | "lost"
-                | "won"
-                | "flight-6"
-                | "paused"
-                | "boon"
-                | "studio"
-                | "assault"
-                | "reef"
-                | "mesa"
-                | "refit"
-                | "routes"
-                | "gates"
-                | "warp"
-        )
-}
-
-fn route_chart() -> Option<String> {
-    crate::setup::find_map(Some(MAP))
-        .ok()
-        .map(|p| format!("{}{}", previews::LOCAL, p.display()))
 }
 
 fn controls(input: &Input, auto: bool) -> i64 {
@@ -447,18 +69,12 @@ fn controls(input: &Input, auto: bool) -> i64 {
 }
 
 impl Studio {
-    fn new(practice: bool) -> Result<Self, String> {
-        Self::with_runtime(Runtime::load("overdrive", practice, FIELDS)?, practice)
-    }
-
-    fn with_runtime(mut rt: Runtime, practice: bool) -> Result<Self, String> {
-        let chart = if practice || rt.preview {
-            None
-        } else if let Some(path) = &rt.terrain {
-            Some(format!("{}{}", previews::LOCAL, path.display()))
-        } else {
-            route_chart()
-        };
+    fn new(launch: mc_view::Launch) -> Result<Self, String> {
+        let practice = launch.practice || launch.stage == "studio";
+        let staged = matches!(launch.stage.as_str(), "assault" | "reef" | "mesa" | "refit");
+        let callsign = launch.callsign;
+        let chart = Some(String::new());
+        let mut rt = Runtime::new(launch.def, launch.title, launch.preview, launch.seed);
         let (values, notice) = if practice {
             match editor::load_preset(&rt) {
                 Ok(Some(v)) => (v, String::new()),
@@ -471,34 +87,53 @@ impl Studio {
         } else {
             (rt.def.options.defaults(), String::new())
         };
-        rt.restart(&values, 1, practice)?;
+        rt.restart(&values, 1, practice || staged && launch.stage != "refit")?;
+        if staged && launch.stage != "refit" {
+            rt.event(
+                inbox::SIGNAL,
+                "base",
+                match launch.stage.as_str() {
+                    "reef" => 1,
+                    "mesa" => 2,
+                    _ => 3,
+                },
+            );
+        }
         Ok(Self {
-            layer: super::game_player::Session::overlay(&rt.def),
+            world: Default::default(),
+            reload: false,
             rt,
             values,
             practice,
-            paused: !practice,
+            paused: !practice && !staged,
             draft_time: 0.0,
             score: Score::default(),
             ready: [0.0; 4],
-            friends: None,
+            friends: if launch.host {
+                Some(friends::Room::new()?)
+            } else {
+                None
+            },
             slow: false,
             pending: 0,
             elapsed: 0.0,
             notice,
             selection: None,
-            staged_still: false,
-            destination: None,
+            staged_still: staged,
+            advance: if staged && launch.stage != "refit" {
+                248
+            } else {
+                0
+            },
+            destination: false,
             briefing: 0,
-            callsign: crate::account::callsign()
-                .map(str::to_owned)
-                .unwrap_or_else(|| crate::settings::Settings::load().player_name),
+            callsign,
             chart,
         })
     }
 
     fn reset(&mut self) -> Result<(), String> {
-        self.layer = super::game_player::Session::overlay(&self.rt.def);
+        self.world = Default::default();
         self.selection = None;
         self.score = Score::default();
         self.ready = [0.0; 4];
@@ -607,6 +242,12 @@ impl Studio {
         ui: &mut Ui,
         mut charts: Option<&mut previews::Previews>,
     ) -> Result<bool, String> {
+        // Spread screenshot preparation over bounded callbacks.
+        let steps = self.advance.min(24);
+        for _ in 0..steps {
+            self.rt.step(&[AUTO | PRIMARY; 4], (600, 200))?;
+        }
+        self.advance -= steps;
         if self.rt.cues != 0 {
             let mask = std::mem::take(&mut self.rt.cues);
             if let Some(design) = &self.rt.def.design {
@@ -668,16 +309,14 @@ impl Studio {
             self.paused = true;
         }
         if !self.practice && self.paused && self.friends.is_none() && self.rt.tick <= 1 {
-            ui.audio.overdrive_music(0, false, true);
+            music(ui.audio, 0, false, true);
             let exit = self.hangar(ui, charts)?;
             self.widgets(ui, mc_mode::design::Page::Menu);
             return Ok(exit);
         }
         if self.status().phase == REFIT {
-            ui.audio.overdrive_music(0, false, true);
-            ui.mem
-                .game_world
-                .template
+            music(ui.audio, 0, false, true);
+            self.world
                 .queue(field, ui.s, &self.rt, [self.option("airframe"); 4]);
             return self.refit(ui, field);
         }
@@ -713,16 +352,14 @@ impl Studio {
             .rt
             .fighters
             .unwrap_or([self.option("airframe").min(2); 4]);
-        ui.audio.overdrive_music(
+        music(
+            ui.audio,
             self.status().wave.saturating_sub(1) as u8,
             self.status().boss != 0,
             self.paused || self.status().phase != PLAY,
         );
         let field = self.score.shake(field, self.rt.tick);
-        ui.mem
-            .game_world
-            .template
-            .queue(field, ui.s, &self.rt, airframes);
+        self.world.queue(field, ui.s, &self.rt, airframes);
         if ui.interactive || self.friends.is_some() {
             for t in &mut self.ready {
                 *t = (*t - ui.dt).max(0.0);

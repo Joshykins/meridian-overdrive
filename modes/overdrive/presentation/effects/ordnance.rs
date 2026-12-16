@@ -1,10 +1,7 @@
 //! Native battle effects on the flight plane. The guest supplies the endpoints
 //! and lifetime. Reprojecting a paused frame cannot restart a discharge.
 use super::*;
-use mc_sim::{
-    finisher::SalvoRound,
-    mirror::{PLASMA_LOOK_BOLIDE, PLASMA_LOOK_STREAK, PROJECTILE_FADE_BEAM, PROJECTILE_MISSILE},
-};
+use mc_view::scene::*;
 
 fn fixed(p: Vec3) -> FxVec3 {
     FxVec3::new(Fx::from_f32(p.x), Fx::from_f32(p.y), Fx::from_f32(p.z))
@@ -26,8 +23,8 @@ impl FlightFx {
 
     pub(super) fn casimir_wave(self, frame: &mut RenderFrame, s: &Sprite, centre: Vec3) {
         let radius = f32::from(s.radius.min(1500));
-        let width = mc_render::tune!("overdrive.surge_width", 1.).clamp(0.5, 2.);
-        let glow = mc_render::tune!("overdrive.casimir_glow", 1.).clamp(0., 2.);
+        let width = tune!("overdrive.surge_width", 1.).clamp(0.5, 2.);
+        let glow = tune!("overdrive.casimir_glow", 1.).clamp(0., 2.);
         // The quad includes the light ahead of the rim on the inward leg.
         let extent = radius + 86. * width;
         frame.projectiles.push(ProjectileInstance {
@@ -35,16 +32,13 @@ impl FlightFx {
             prev_pos: centre.to_array(),
             size: extent * self.scale,
             aim: [extent, radius, width, glow],
-            _pad: [
-                1. + 2. * mc_render::gpu_consts::plasma_look::CASIMIR_WAVE as f32,
-                if s.shield == 0 { 1. } else { -1. },
-            ],
-            ..ProjectileInstance::zeroed()
+            look: [1. + 2. * 26 as f32, if s.shield == 0 { 1. } else { -1. }],
+            ..ProjectileInstance::default()
         });
     }
 
     pub(super) fn blade(self, frame: &mut RenderFrame, s: &Sprite, head: Vec3) {
-        let size = mc_render::tune!("overdrive.blade_size", 1.).clamp(0.5, 1.75);
+        let size = tune!("overdrive.blade_size", 1.).clamp(0.5, 1.75);
         let cast = s.kind == RECALL_FX;
         let spin = if s.kind == SEEKER {
             3.
@@ -59,11 +53,8 @@ impl FlightFx {
             prev_pos: (head - self.direction(s) * self.scale * 17.).to_array(),
             pos: head.to_array(),
             size: self.scale * size * if cast { 16. } else { 10. },
-            _pad: [
-                1. + 2. * mc_render::gpu_consts::plasma_look::PILUM as f32,
-                spin,
-            ],
-            ..ProjectileInstance::zeroed()
+            look: [1. + 2. * 25 as f32, spin],
+            ..ProjectileInstance::default()
         });
     }
 
@@ -74,8 +65,8 @@ impl FlightFx {
             pos: head.to_array(),
             color: PROJECTILE_TRAIL,
             size: self.scale * 6.,
-            _pad: [0., self.scale * 1.65],
-            ..ProjectileInstance::zeroed()
+            look: [0., self.scale * 1.65],
+            ..ProjectileInstance::default()
         });
     }
 
@@ -86,7 +77,7 @@ impl FlightFx {
         } else {
             PLASMA_LOOK_STREAK
         };
-        let size = mc_render::tune!("overdrive.antimatter_size", 1.).clamp(0.5, 2.);
+        let size = tune!("overdrive.antimatter_size", 1.).clamp(0.5, 2.);
         // Missile look selects both passes (opaque black heart, additive rim)
         // and the renderer's persistent crackle, wake and travelling light.
         frame.projectiles.push(ProjectileInstance {
@@ -94,11 +85,11 @@ impl FlightFx {
             pos: head.to_array(),
             color: PROJECTILE_MISSILE,
             // Negative requests a short arena cap. Native RTS wakes stay unchanged.
-            wake: -mc_render::tune!("overdrive.antimatter_wake", 0.13).clamp(0.06, 0.3)
+            wake: -tune!("overdrive.antimatter_wake", 0.13).clamp(0.06, 0.3)
                 * if heavy { 1.4 } else { 1. },
             size: self.scale * size * if heavy { 8.5 } else { 6.5 },
-            _pad: [1. + 2. * look as f32, 0.],
-            ..ProjectileInstance::zeroed()
+            look: [1. + 2. * look as f32, 0.],
+            ..ProjectileInstance::default()
         });
     }
 
@@ -133,8 +124,7 @@ impl FlightFx {
             after: Fx::ZERO,
             on_unit: true,
             on_shield: false,
-            on_structure: None,
-            struck: None,
+
             blueprint,
             weapon: 0,
             round: round(heavy),
@@ -155,7 +145,7 @@ impl FlightFx {
             .clamp(1, 64)
             .min((*budget).max(1));
         *budget = budget.saturating_sub(n);
-        let width = mc_render::tune!("overdrive.arc_width", 1.32).clamp(0.45, 2.)
+        let width = tune!("overdrive.arc_width", 1.32).clamp(0.45, 2.)
             * self.scale
             * if finisher { 5.4 } else { 2.9 };
         let age = 1. - f32::from(s.strength.min(100)) * 0.01;
@@ -170,7 +160,7 @@ impl FlightFx {
                 wake: self.time - age * 0.1,
                 plasma: 0.1,
                 aim: [0., 0., 0., weight],
-                ..ProjectileInstance::zeroed()
+                ..ProjectileInstance::default()
             });
         };
         let mut start = origin;
@@ -232,7 +222,7 @@ mod tests {
             .zip([PLASMA_LOOK_STREAK, PLASMA_LOOK_BOLIDE])
         {
             assert_eq!(p.color, PROJECTILE_MISSILE);
-            assert_eq!(p._pad[0], 1. + 2. * look as f32);
+            assert_eq!(p.look[0], 1. + 2. * look as f32);
             assert_eq!(p.pos, Vec3::X.to_array());
         }
         assert_eq!(frame.projectiles.len(), 2);
@@ -272,7 +262,7 @@ mod tests {
                 assert_eq!(rim.aim[1], 420.);
                 assert!(rim.aim[0] > rim.aim[1]);
                 assert_eq!(rim.size, rim.aim[0] * flight.scale);
-                assert_eq!(rim._pad[1], direction);
+                assert_eq!(rim.look[1], direction);
                 assert!(frame.events.is_empty());
             }
         }
@@ -309,7 +299,7 @@ mod tests {
         assert_eq!(last.color, PROJECTILE_FADE_BEAM | 3);
         assert!(Vec3::from(last.pos).distance(Vec3::NEG_Y * 100.) < 0.001);
         assert!((last.wake - 3.95).abs() < 0.001);
-        assert_eq!(frame.projectiles[n - 2]._pad[1], 2.);
-        assert_eq!(frame.projectiles[n - 1]._pad[1], -2.);
+        assert_eq!(frame.projectiles[n - 2].look[1], 2.);
+        assert_eq!(frame.projectiles[n - 1].look[1], -2.);
     }
 }

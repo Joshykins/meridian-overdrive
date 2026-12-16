@@ -181,43 +181,25 @@ fighter traffic. All three start off on every run.
 
 ## Try a change
 
-Open **Test Range → Setup → Change map** and choose **Skyline**. Open **Overdrive studio** from Setup or Bundle → Overview. Try the same formation with the arc beam, cannon and disc, pause to inspect the field or jump to any base or boss. Practice never opens your career save.
+Open **Test Range → Setup → Change map** and choose **Skyline**. Choose **Practice game** from Setup or Bundle → Overview. Try the same formation with the arc beam, cannon and disc, pause to inspect the field or jump to any base or boss. Practice never opens your career save.
 
 * [Mode options](bundles/overdrive/mode.ron) define the practice controls and defaults.
 * [Game logic](modes/overdrive/src/lib.rs) moves pilots, resolves hits and submits the arena frame at 60 steps per second.
 * [Encounters](modes/overdrive/src/encounters.rs) arrange attack streams and fortified bases. [Campaign](modes/overdrive/src/campaign.rs) sets sector goals and cache milestones.
 * The [pickup system](modes/overdrive/src/pickups.rs) handles collection and Wake charges. The [boon draft](modes/overdrive/src/boons.rs) determines offers and rarity. The [Legendary effects](modes/overdrive/src/legends.rs) reward unit mastery.
 * [Career](modes/overdrive/src/career.rs) sets purchase costs, artifact unlocks and ongoing progression.
-* [Flight scene](modes/overdrive/src/scene.ron) selects installed models, ground scale and flight altitude. Edit the scene, run `./build.sh` and click **Reload game** in the studio.
+* [Flight scene](modes/overdrive/src/scene.ron) selects installed models, ground scale and flight altitude. When using the developer override below, edit the scene, run `./build.sh` and click **Reload game** in practice.
 * [English strings](bundles/overdrive/strings/en.ron) hold the equipment, boon and boss names.
 
-The [guest protocol](modes/overdrive/src/protocol) describes the records sent to the [flight deck presentation](modes/overdrive/presentation). Meridian compiles that presentation into the client as `flight_deck.v1`. A downloaded map supplies sandboxed gameplay, the scene and editable UI layers. Changing the native renderer requires a new client. The [sound effects](bundles/overdrive/sounds) are editable bundle overrides. The [music](data/music) supplies the score for the installed audio library. The scene also references Meridian’s shared models. For a game using the RTS simulation, see [Survival](https://github.com/Joshykins/meridian-survival).
+The [gameplay script](modes/overdrive/src) sends [records](modes/overdrive/src/protocol) to the [presentation module](modes/overdrive/presentation). That module owns the hangar, controls, co-op screens, cards, HUD, camera, effects and music cues. The map includes both WebAssembly modules, [sound effects](bundles/overdrive/sounds), [music](data/music) and terrain. Models come from the shared catalog. See [audio notes](docs/AUDIO.md) and [Survival](https://github.com/Joshykins/meridian-survival) for an example using the strategy simulation.
 
-## Test the pacing
-
-After [setting up the developer checkout](#build-from-source), run the simulated flights.
-
-```sh
-cargo test --release --manifest-path modes/overdrive/Cargo.toml pacing -- --ignored --nocapture
-```
-
-The pacing test makes 18 attempts with damage enabled. Each fighter flies
-seeds 0, 41 and 137 with a fresh deck and again with all eight upgrades and
-a rank V Stormglass. Neither setup uses twin fire or Pressure. The pilot
-uses auto-aim, checks for danger every three ticks and
-steers toward caches when safe. It cycles through the three card positions
-and picks immediately.
-
-The test reports wins, flight time, picks, misses and renown. It checks
-guardian phases, 34 collected or missed caches per victory, and an average
-of at least 28 picks per winning run for each setup. It also checks that
-upgraded pilots finish faster on average.
-
-## Play or remix
-
-Download the [complete Arcade package](playable/overdrive.mcbndl) for a Meridian client with Game API v1. It includes [skyline](maps/skyline.mcmap), the compiled game script and any generated models. The [terrain generator](maps/source) is included for reference.
+Download the [complete Arcade package](playable/overdrive.mcbndl) for a Meridian client with Game API v1 and canvas `view.v1` support. It includes [skyline](maps/skyline.mcmap), the compiled game script and any generated models. The [terrain generator](maps/source) is included for reference.
 
 To remix the game, open **skyline** in the map editor. In **Bundle → Overview**, enter the downloaded package path and choose **Open**. The editor copies its game onto the active terrain and gives it a separate ID. Choose a new folder to save your work. Use the designer to add rules or HUD elements, then playtest before publishing. These steps need no compiler.
+
+### Try a visual campaign
+
+[Cloudbreak](playable/cloudbreak.mcbndl) uses the same gameplay and view modules. Its [visual document](examples/cloudbreak/modes/mode.ron) supplies a patrol, a choice of guardians, custom HUD buttons and a permanent reward. Open this package in the editor to change the campaign. Run `./scripts/build-cloudbreak.sh` after `./build.sh` to refresh the sample from source.
 
 ## Build from source
 
@@ -230,11 +212,14 @@ ln -s /path/to/meridian .meridian
 rustup target add wasm32-unknown-unknown
 ./build.sh
 cargo test --manifest-path modes/overdrive/Cargo.toml
+cargo test --manifest-path modes/overdrive/presentation/Cargo.toml
 ```
 
-The ignored local link supplies the SDK and game data. If you already have compatible native packaging tools, set `MERIDIAN_TOOLS` to the absolute directory containing `mc-bundle-build` and `mc-mapcheck` to reuse them. The build compiles the script, generates any required meshes, packs the module and validates it against the base data. It writes the full map to `target/overdrive.mcbndl` and the module to `target/official/overdrive/bundle.mcbndl` and leaves the installed game unchanged.
+The ignored local link supplies the SDK and game data. If you already have compatible native packaging tools, set `MERIDIAN_TOOLS` to the absolute directory containing `mc-bundle-build` and `mc-mapcheck` to reuse them. The build compiles both WebAssembly modules, packs the module and validates it against the base data. It writes the full map to `target/overdrive.mcbndl` and the module to `target/official/overdrive/bundle.mcbndl` and leaves the installed game unchanged.
 
-In a developer build, use **Test Range → Bundle → Overview** to open the [module folder](bundles/overdrive). On **Script**, enter the absolute path to [the crate](modes/overdrive) and click **Build** to test compilation. To play the checked bundle in a developer build, point the game at the output directory for one launch.
+Adjust visual parameters such as `overdrive.contrast`, `overdrive.hit_shake` and `overdrive.orb_size` in [the package values](bundles/overdrive/strings/en.ron). Restart the preview to pick up changes.
+
+To edit the complete game, open the checked package from `target/` in **Test Range → Bundle → Overview**. To install the local distribution with its maps, [listing](listing.ron) and media, run `./.meridian/scripts/official-bundles.sh "$PWD/target/official/overdrive"`. To select the output directory for one launch, use the developer override.
 
 ```sh
 MERIDIAN_OFFICIAL_BUNDLES="$PWD/target/official" ./.meridian/play.sh

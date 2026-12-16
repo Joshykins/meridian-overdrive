@@ -26,8 +26,7 @@ impl NearMiss {
 
     pub(super) fn draw(&self, ui: &mut Ui, field: Rect, pilot: Vec2, tick: u32, local: bool) {
         let age = tick.saturating_sub(self.tick);
-        let lifetime =
-            mc_render::tune!("overdrive.near_miss_seconds", 0.67).clamp(0.3, 1.5) * HZ as f32;
+        let lifetime = tune!("overdrive.near_miss_seconds", 0.67).clamp(0.3, 1.5) * HZ as f32;
         if self.count == 0 || age as f32 >= lifetime {
             return;
         }
@@ -90,7 +89,7 @@ pub(super) fn attack(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite, time: f32) {
         // the entire craft. Preserve the center and the dash meter below.
         let special = s.radius == 2;
         let origin = if special { c } else { c + d * 20. * k };
-        let span = mc_render::tune!("overdrive.charge_size", 1.0).clamp(0.5, 2.);
+        let span = tune!("overdrive.charge_size", 1.0).clamp(0.5, 2.);
         let distance = if special { 23. } else { 7. };
         let count = if special { 8 } else { 4 };
         for i in 0..count {
@@ -160,7 +159,7 @@ pub(super) fn muzzle(ui: &mut Ui, c: Vec2, d: Vec2, radius: f32, weapon: u8, alp
 pub(super) fn rearm(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite) {
     let f = f32::from(s.strength.min(100)) * 0.01;
     let d = Vec2::from_angle(f32::from(s.angle) * TAU / 65536.);
-    let span = mc_render::tune!("overdrive.charge_size", 1.).clamp(0.5, 2.);
+    let span = tune!("overdrive.charge_size", 1.).clamp(0.5, 2.);
     let start = PI * 1.16;
     let len = PI * 0.68;
     let r = 39. * k;

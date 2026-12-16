@@ -1,10 +1,6 @@
 //! Overdrive uses the Skirmish layout for solo flights and private rooms.
 use super::*;
-use crate::ui::{
-    emblem::{self, Art},
-    ink,
-};
-
+use crate::emblem::{self, Art};
 pub(super) fn frame(ui: &mut Ui, title: &str, caption: &str) -> (Rect, Rect) {
     lineup::named_header(ui, title, caption, 1.0);
     let panels = lineup::panels(ui);
@@ -23,7 +19,12 @@ pub(super) fn seat(ui: &mut Ui, row: Rect, i: usize, name: &str, name_w: f32, oc
     let lit = ui.ease(id("pilot-hover", i), if hover { 1.0 } else { 0.0 }, 12.0);
     lineup::seat_surface(ui, row, lit, false, false, false);
     let live = if occupied { 1.0 } else { 0.32 };
-    let color = crate::setup::TEAM_COLORS[units::PILOT_COLORS[i] as usize];
+    let color = [
+        [0.05, 0.85, 0.85],
+        [0.1, 0.85, 0.2],
+        [0.3, 0.6, 1.],
+        [1., 0.75, 0.05],
+    ][i];
     let swatch = Rect::new(row.x + 10.0, row.mid_y() - 11.0, 22.0, 22.0);
     lineup::seat_swatch(ui, row, swatch, color, live, 0.15);
     ui.label_centred(
@@ -398,11 +399,7 @@ impl Studio {
         {
             let tile = deck::cell(band, i, 3);
             let key = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3][i];
-            if enabled
-                && ui.interactive
-                && ui.mem.editing.is_none()
-                && ui.input.tapped.contains(&key)
-            {
+            if enabled && ui.interactive && !ui.editing && ui.input.tapped.contains(&key) {
                 self.pick("airframe", i)?;
                 ui.audio.play(Sfx::Tick);
             }
@@ -510,16 +507,12 @@ impl Studio {
                 self.paused = false;
                 return Ok(false);
             }
-            match self.terrain() {
-                Ok(map) if actions.beside => {
-                    self.friends = Some(friends::Room::new(&self.rt, map.content_id()));
-                }
-                Ok(map) => {
-                    self.destination = Some(map);
-                    self.paused = false;
-                    ui.audio.play(Sfx::Launch);
-                }
-                Err(e) => self.notice = format!("Cannot load map   /   {e}"),
+            if actions.beside {
+                self.friends = Some(friends::Room::new()?);
+            } else {
+                self.destination = true;
+                self.paused = false;
+                ui.audio.play(Sfx::Launch);
             }
         }
         Ok(false)

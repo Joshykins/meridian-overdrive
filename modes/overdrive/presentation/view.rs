@@ -5,6 +5,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct Frame {
     pub status: Status,
+    pub vars: std::collections::BTreeMap<String, i64>,
     pub progress: Progress,
     pub mission: Mission,
     pub deck: FlightDeck,
@@ -13,8 +14,8 @@ pub(crate) struct Frame {
     pub(super) scene: Option<Arc<super::world::Scene>>,
 }
 
-impl crate::ui::canvas::Presentation for Frame {
-    fn publish(&mut self, channel: i32, bytes: &[u8]) -> bool {
+impl Frame {
+    pub fn publish(&mut self, channel: i32, bytes: &[u8]) -> bool {
         macro_rules! record {
             ($kind:ty) => {{
                 let Ok(value) = bytemuck::try_pod_read_unaligned::<$kind>(bytes) else {
@@ -66,7 +67,6 @@ impl crate::ui::canvas::Presentation for Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::canvas::Presentation;
 
     #[test]
     fn invalid_frames_leave_last_good_view_intact() {

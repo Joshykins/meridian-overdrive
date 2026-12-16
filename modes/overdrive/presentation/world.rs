@@ -3,9 +3,7 @@
 //! effects are projected onto the flight plane above those coordinates.
 use super::*;
 use glam::Vec3;
-use mc_data::Blueprints;
-use mc_render::{Camera, FrameInput, GpuError, Renderer};
-use mc_sim::RenderFrame;
+use mc_view::scene::*;
 use std::sync::Arc;
 
 #[derive(Clone, serde::Deserialize)]
@@ -121,7 +119,7 @@ struct Corridor {
 impl Corridor {
     fn new(wave: u32, scroll: u32, scale: f32, water: f32) -> Self {
         let [east, north] = SKYLINE_AIRFIELDS[wave.clamp(1, 4) as usize - 1];
-        let approach = mc_render::tune!("overdrive.skyline_approach", 540.0).clamp(440.0, 780.0);
+        let approach = tune!("overdrive.skyline_approach", 540.0).clamp(440.0, 780.0);
         // A very long attempt makes another pass, from open water to open
         // water. Never ease the camera while targets are moving at full speed.
         let lap = (3072.0 / (scale * GROUND_STEP as f32)) as u32;
@@ -254,24 +252,25 @@ impl World {
 
     pub(crate) fn render(
         &mut self,
-        renderer: &mut Renderer,
-        book: &Blueprints,
+        size: Vec2,
+        viewport: Vec2,
         water: f32,
-        base: FrameInput<'_>,
-    ) -> Result<bool, GpuError> {
+        time: f32,
+        book: &Blueprints,
+    ) -> Result<(), String> {
         let Some(f) = self.flight.as_mut() else {
-            return renderer.render(&base);
+            return Ok(());
         };
         let fresh = std::mem::take(&mut f.reproject) || f.tick != Some(f.requested);
         let steps = f
             .tick
             .map_or(1, |last| f.requested.saturating_sub(last).min(8));
         if f.tick.is_none() {
-            f.time = base.time;
+            f.time = time;
         }
         f.time += steps as f32 / HZ as f32;
         let scene = &f.scene;
-        let size = base.camera.map_size;
+
         let scale = f
             .camera
             .as_ref()
@@ -306,17 +305,9 @@ impl World {
             corridor.origin = origin.clamp(margin, size - margin);
             corridor.advance = 0;
         }
-        let camera = corridor.camera(size, base.camera.viewport, f.field);
+        let camera = corridor.camera(size, viewport, f.field);
         let yaw = camera.yaw;
         if fresh {
-            if let Some(map) = base.latest {
-                f.frame.terrain_edits.clone_from(&map.terrain_edits);
-                f.frame
-                    .terrain_edit_factions
-                    .clone_from(&map.terrain_edit_factions);
-                f.frame.props_dead.clone_from(&map.props_dead);
-                f.frame.city.clone_from(&map.city);
-            }
             // The RTS renderer clears persistent terrain effects for the
             // first 50 ticks of a newly created match. Keep the host map intact.
             f.frame.tick = f.requested.saturating_add(51);
@@ -330,19 +321,12 @@ impl World {
                 time: f.time,
                 yaw,
                 steps,
-                reprisal: book
-                    .unit_by_key("edict_t2_gunship")
-                    .filter(|bp| {
-                        bp.weapons
-                            .first()
-                            .is_some_and(|w| w.edict_shot == Some(mc_data::EdictShot::Casimir))
-                    })
-                    .map(|bp| bp.id),
+                reprisal: book.unit_by_key("edict_t2_gunship").map(|bp| bp.id),
             };
             effects::populate(&mut f.frame, &f.sprites, &at, flight);
             effects::falling(&mut f.wrecks, &f.frame);
             let surface = |pos: Vec3| {
-                let h = renderer.ground_height(pos.truncate());
+                let h = ground_height(pos.truncate());
                 (pos.truncate().extend(h.max(water)), h <= water + 0.05)
             };
             units::populate(
@@ -359,25 +343,20 @@ impl World {
                 },
             );
             effects::crashes(&mut f.wrecks, &mut f.frame, steps, |p| {
-                renderer.ground_height(p.clamp(Vec2::ZERO, size)).max(water)
+                ground_height(p.clamp(Vec2::ZERO, size)).max(water)
             });
             f.tick = Some(f.requested);
         }
-        renderer.render(&FrameInput {
-            camera: &camera,
+        mc_view::call::<()>(mc_view::Request::Scene(Box::new(Submission {
+            camera,
             time: f.time,
-            alpha: 1.0,
-            sim: fresh.then_some(&f.frame),
-            latest: Some(&f.frame),
-            ghosts: &[],
-            marks: &[],
-            ranges: &[],
-            ranges_drawn: 0,
-            overlay: base.overlay,
-            build_grid: false,
-            icons: false,
-        })
+            frame: fresh.then(|| f.frame.clone()),
+        })));
+        Ok(())
     }
+}
+fn ground_height(p: Vec2) -> f32 {
+    mc_view::call(mc_view::Request::Ground(p))
 }
 
 #[cfg(test)]
@@ -427,7 +406,12 @@ mod tests {
                             pos,
                             strip.project(&camera, 76.0, &Sprite { kind: PILOT, ..s }),
                         ] {
-                            assert!(camera.project(point).unwrap().distance(expected) < 0.1);
+                            let projected = viewport * 0.5
+                                + (point - camera.eye()).truncate()
+                                    * Vec2::new(1., -1.)
+                                    * camera.projection_scale()
+                                    / (camera.eye().z - point.z);
+                            assert!(projected.distance(expected) < 0.1);
                         }
                     }
                 }

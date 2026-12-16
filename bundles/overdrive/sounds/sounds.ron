@@ -1,7 +1,7 @@
 // Arena cues. The flight host plays these through the world bus. Rebalance
 // levels here or audition the individual voices in the live sound studio.
 (
-    override_base: {
+    sounds: {
         // Short envelopes keep the Shrike's fifteen pulses per second distinct.
         "od_arc": (
             length: 0.19, volume: 0.40, room: 0.08,

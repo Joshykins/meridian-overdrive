@@ -6,7 +6,7 @@ const RED: u32 = 0xff526e;
 const HEALTH: u32 = 0x71ffc1;
 
 #[derive(Default)]
-pub(in crate::ui::arena) struct Score {
+pub(crate) struct Score {
     shown: u32,
     target: u32,
     gain: u32,
@@ -32,13 +32,7 @@ pub(in crate::ui::arena) struct Score {
 }
 
 impl Score {
-    pub(in crate::ui::arena) fn step(
-        &mut self,
-        ui: &Ui,
-        rt: &Runtime,
-        before: Status,
-        local_seat: usize,
-    ) {
+    pub(crate) fn step(&mut self, ui: &Ui, rt: &Runtime, before: Status, local_seat: usize) {
         let b = rt.guest.backend();
         let s = b.status;
         let m = b.mission;
@@ -170,7 +164,7 @@ impl Score {
         self.wakes = b.log.wakes;
     }
 
-    pub(in crate::ui::arena) fn update(&mut self, ui: &Ui, rt: &Runtime) {
+    pub(crate) fn update(&mut self, ui: &Ui, rt: &Runtime) {
         let dt = ui.dt.clamp(0.0, 0.1);
         let target = rt.guest.backend().status.score;
         for timer in [
@@ -197,30 +191,29 @@ impl Score {
         }
         if self.shown < target {
             let delta = target - self.shown;
-            let rate = mc_render::tune!("overdrive.score_rate", 14.0).clamp(4.0, 35.0);
+            let rate = tune!("overdrive.score_rate", 14.0).clamp(4.0, 35.0);
             self.shown +=
                 ((delta as f32 * (1.0 - (-dt * rate).exp())).ceil() as u32).clamp(1, delta);
         }
     }
 
-    pub(in crate::ui::arena) fn shake(&self, mut r: Rect, tick: u32) -> Rect {
+    pub(crate) fn shake(&self, mut r: Rect, tick: u32) -> Rect {
         let age = tick.saturating_sub(self.recoil_tick);
         if age < 9 {
             let t = age as f32 / 9.;
-            let amount = mc_render::tune!("overdrive.finisher_kick", 3.).clamp(0., 6.);
+            let amount = tune!("overdrive.finisher_kick", 3.).clamp(0., 6.);
             let delta = self.recoil * (amount * (1. - t).powi(2) * (t * 5.).cos());
             r.x += delta.x;
             r.y += delta.y;
         }
         if self.hurt > 0. {
-            let kick = (self.hurt / 0.48).powi(3)
-                * mc_render::tune!("overdrive.hit_shake", 6.).clamp(0., 10.);
+            let kick = (self.hurt / 0.48).powi(3) * tune!("overdrive.hit_shake", 6.).clamp(0., 10.);
             r.x += (self.hurt * 99.).sin() * kick;
             r.y += (self.hurt * 79.).cos() * kick;
         }
         let kick = ((self.shock - 0.44) / 0.30).clamp(0., 1.);
         if kick > 0.0 {
-            let amount = mc_render::tune!("overdrive.phase_shake", 4.0).clamp(0., 9.) * kick * kick;
+            let amount = tune!("overdrive.phase_shake", 4.0).clamp(0., 9.) * kick * kick;
             let t = (tick % 997) as f32;
             r.x += (t * 2.4).sin() * amount;
             r.y += (t * 1.8).cos() * amount;
@@ -303,7 +296,7 @@ impl Score {
 }
 
 impl Studio {
-    pub(in crate::ui::arena) fn hud(&self, ui: &mut Ui, field: Rect) {
+    pub(crate) fn hud(&self, ui: &mut Ui, field: Rect) {
         let b = self.rt.guest.backend();
         let s = b.status;
         let m = b.mission;
@@ -314,7 +307,7 @@ impl Studio {
         let top = Rect::new(field.x, field.y - 84., field.w, 74.);
         let bottom = Rect::new(field.x, field.bottom() + 8., field.w, 64.);
         for rail in [top, bottom] {
-            ui.fill_cut(rail, 8., crate::ui::ink(0.91));
+            ui.fill_cut(rail, 8., mc_view::ui::ink(0.91));
             ui.bevel(rail, 8., 0.65);
         }
 
@@ -670,7 +663,7 @@ impl Studio {
 }
 
 impl Score {
-    pub(in crate::ui::arena) fn spawn_cues(&mut self, ui: &Ui, rt: &Runtime) {
+    pub(crate) fn spawn_cues(&mut self, ui: &Ui, rt: &Runtime) {
         let sprites = &rt.guest.backend().sprites;
         if let Some((name, gain, x)) = spawn_cue(sprites, rt.tick, &mut self.next_salvage) {
             let pan = (f32::from(x) / 600. - 1.).clamp(-1., 1.) * 0.58;

@@ -3,7 +3,7 @@ use super::*;
 
 // Keep lettering readable over bright water and sunlit hangar scenery.
 pub(super) fn shade(ui: &mut Ui, r: Rect) {
-    ui.fill_cut(r.inset(2.0), 9.0, crate::ui::ink(0.52));
+    ui.fill_cut(r.inset(2.0), 9.0, mc_view::ui::ink(0.52));
 }
 
 pub(super) fn panel(ui: &mut Ui, field: Rect, width: f32, height: f32, practice: bool) -> Rect {
@@ -11,7 +11,7 @@ pub(super) fn panel(ui: &mut Ui, field: Rect, width: f32, height: f32, practice:
     let top = (field.mid_y() - height * 0.5).max(4.0);
     let r = Rect::new(field.x + (field.w - w) * 0.5, top, w, height);
     if practice {
-        ui.fill(field, crate::ui::ink(0.55));
+        ui.fill(field, mc_view::ui::ink(0.55));
     } else {
         ui.veil(0.55);
     }

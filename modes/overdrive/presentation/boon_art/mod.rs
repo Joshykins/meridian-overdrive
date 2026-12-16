@@ -17,8 +17,8 @@ impl Offer<'_> {
     pub fn draw(&self, ui: &mut Ui, r: Rect) {
         let [tone, _] = colors(self.id);
         let pulse = (PI * self.selection).sin().max(0.);
-        let time = ui.time * mc_render::tune!("overdrive.boon_motion", 0.8).clamp(0., 2.)
-            + self.id as f32 * 0.071;
+        let time =
+            ui.time * tune!("overdrive.boon_motion", 0.8).clamp(0., 2.) + self.id as f32 * 0.071;
         let c = Vec2::new(r.x + r.w * 0.398, r.y + 75.);
         let seal = Vec2::new(r.right() - r.w.min(370.) * 0.164, r.y + 79.);
         ui.gradient_v(r, rgb(0x050f24, 0.18), rgb(0x060e1c, 0.72));
@@ -28,8 +28,8 @@ impl Offer<'_> {
         // Square studio slots have much less headroom on upright units.
         // Leave clearance above the feet for the rarity ribbon, even on hover.
         let max_side = match self.id {
-            17..=20 => mc_render::tune!("overdrive.censor_size", 164.0),
-            33..=36 => mc_render::tune!("overdrive.glaive_size", 132.0),
+            17..=20 => tune!("overdrive.censor_size", 164.0),
+            33..=36 => tune!("overdrive.glaive_size", 132.0),
             9..=16 | 25..=32 => 186.0,
             _ => 208.0,
         };
@@ -143,7 +143,7 @@ impl Offer<'_> {
 /// Faction emblems retain their official ink. The surround and the seal
 /// belong to the individual patron, independently of the rarity ribbon.
 pub(super) fn crest(ui: &mut Ui, c: Vec2, unit: usize) {
-    use crate::ui::emblem::{symbol, Art};
+    use crate::emblem::{symbol, Art};
     let ink = rgb(PATRON_COLORS[unit], 0.95);
     let dark = rgb(0x040c1c, 0.95);
     let art = match unit / 3 {
@@ -205,7 +205,7 @@ pub(super) fn install(ui: &mut Ui, from: Vec2, to: Vec2, id: u8, t: f32) {
     let path = |v: f32| from.lerp(to, v) - Vec2::Y * 42. * (v * PI).sin();
     let p = path(ease);
     let normal = (to - from).normalize_or_zero().perp();
-    let gain = mc_render::tune!("overdrive.pickup_glow", 1.0).clamp(0., 2.);
+    let gain = tune!("overdrive.pickup_glow", 1.0).clamp(0., 2.);
     for (side, color) in colors.into_iter().enumerate() {
         let mut prev = p;
         for i in 1..=22 {
@@ -256,7 +256,7 @@ pub(super) fn open_cache(ui: &mut Ui, field: Rect, cache: &Sprite, t: f32) {
     } else {
         GOLD
     };
-    let gain = mc_render::tune!("overdrive.pickup_glow", 1.).clamp(0., 2.);
+    let gain = tune!("overdrive.pickup_glow", 1.).clamp(0., 2.);
     let u = 1. - (1. - t).powi(3);
     let a = 1. - t;
     ui.veil(t * 0.49);

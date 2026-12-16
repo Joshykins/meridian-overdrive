@@ -3,19 +3,16 @@
 mod ordnance;
 mod voices;
 use super::units::{CORE_ID, ENCOUNTERS};
-use bytemuck::Zeroable;
+
 use glam::Vec3;
 use mc_core::{Fx, FxVec3};
-use mc_data::{BlueprintId, WeaponColor};
-use crate::ui::arena::protocol::{
+
+use crate::protocol::{
     Sprite, Status, ANTIMATTER, ARC, ARC_BLUE, ATTACK_FX, BASE, BLOCK_FX, BOLT, BOUNCE_FX, BURST,
     CAST_FX, CHOICE, DISC, HEAVY_HIT_FX, LOADOUT_FX, LOB_FX, NEAR_MISS_FX, ORB, PATRON_COLORS,
     PILUM_RED, PLANE, RECALL_FX, SEEKER, SURGE_FX, WAKE_FX, WARP_FX, WARP_OUT,
 };
-use mc_sim::{
-    mirror::{ProjectileInstance, PLASMA_LOOK_AIRBURST, PROJECTILE_TRAIL},
-    RenderFrame, SimEvent,
-};
+use mc_view::scene::*;
 use std::f32::consts::TAU;
 pub(super) use voices::Voices;
 
@@ -39,9 +36,9 @@ pub(super) fn populate(
     } = flight;
     frame.projectiles.clear();
     frame.events.clear();
-    let orb = mc_render::tune!("overdrive.orb_size", 1.65).clamp(0.5, 2.0);
-    let bolt = mc_render::tune!("overdrive.bolt_size", 1.2).clamp(0.5, 2.0);
-    let tail = mc_render::tune!("overdrive.tracer_length", 1.12).clamp(0.2, 3.0);
+    let orb = tune!("overdrive.orb_size", 1.65).clamp(0.5, 2.0);
+    let bolt = tune!("overdrive.bolt_size", 1.2).clamp(0.5, 2.0);
+    let tail = tune!("overdrive.tracer_length", 1.12).clamp(0.2, 3.0);
     // Bound the extra sparks independently of the number of live rounds.
     let mut sparks = 0;
     let mut segments = 640;
@@ -77,7 +74,7 @@ pub(super) fn populate(
                 let radius = f32::from(s.radius.clamp(1, 12)) * scale;
                 let mut p = ProjectileInstance {
                     pos: head.to_array(),
-                    ..ProjectileInstance::zeroed()
+                    ..ProjectileInstance::default()
                 };
                 let length = if s.kind == BOLT {
                     // A short blue plasma wake behind each pilot's fire.
@@ -88,12 +85,12 @@ pub(super) fn populate(
                     match s.tint {
                         0xc983ff => {
                             p.color = WeaponColor::Orange as u32;
-                            p._pad[0] = 1.0 + 2.0 * PLASMA_LOOK_AIRBURST as f32;
+                            p.look[0] = 1.0 + 2.0 * PLASMA_LOOK_AIRBURST as f32;
                             9.0
                         }
                         0xffb045 => {
                             p.color = WeaponColor::Orange as u32;
-                            p._pad[0] = 1.0;
+                            p.look[0] = 1.0;
                             32.0
                         }
                         _ => 16.0,
@@ -103,7 +100,7 @@ pub(super) fn populate(
                     // tracer, the spiral scarlet and the petals fused pearls.
                     p.color = WeaponColor::Orange as u32;
                     p.size = radius * orb * 1.6;
-                    p._pad[0] = match s.tint {
+                    p.look[0] = match s.tint {
                         0xffb045 => 1.0,
                         0xc983ff => 1.0 + 2.0 * PLASMA_LOOK_AIRBURST as f32,
                         _ => 2.0,
@@ -177,7 +174,7 @@ pub(super) fn populate(
                             pos: point(pos),
                             radius: Fx::from_f32(
                                 scale
-                                    * mc_render::tune!("overdrive.impact", 22.0).clamp(4.0, 60.0)
+                                    * tune!("overdrive.impact", 22.0).clamp(4.0, 60.0)
                                     * if s.shield == HEAVY_HIT_FX { 1.65 } else { 1.0 },
                             ),
                             after: Fx::ZERO,
@@ -191,13 +188,10 @@ pub(super) fn populate(
     }
 }
 
-pub(super) fn cue(audio: &crate::audio::Audio, name: &str, gain: f32, pan: f32, pitch: f32) {
-    if let Some(id) = audio.library().0.id_of(name) {
-        audio.play_world(id, gain, pan, pitch);
-    }
+pub(super) fn cue(audio: &mc_view::ui::Audio, name: &str, gain: f32, pan: f32, pitch: f32) {
+    audio.cue(name, gain, pan, pitch);
 }
-
-pub(super) fn install(audio: &crate::audio::Audio, opening: bool) {
+pub(super) fn install(audio: &mc_view::ui::Audio, opening: bool) {
     if opening {
         cue(audio, "regency_warp_arrive", 0.5, 0., 1.2);
         return;
@@ -312,7 +306,7 @@ pub(super) fn sound(
 // Keep a copy of the destroyed model separate from the guest's reusable
 // slots. It banks into a dive, then hands the surface impact to the renderer.
 pub(super) struct Wreck {
-    unit: mc_sim::mirror::UnitInstance,
+    unit: UnitInstance,
     start: Vec3,
     age: u32,
     air: bool,
@@ -337,10 +331,10 @@ pub(super) fn falling(wrecks: &mut Vec<Wreck>, frame: &RenderFrame) {
                     let guardian = unit.unit_id == CORE_ID;
                     let mut unit = *unit;
                     if !airborne {
-                        unit.owner_flags = mc_sim::mirror::KIND_WRECK;
+                        unit.owner_flags = KIND_WRECK;
                         unit.prev_pos = unit.pos;
                         unit.prev_heading = unit.heading;
-                        unit._pad2 = [0.; 2];
+                        unit.bank = [0.; 2];
                     }
                     unit.unit_id = 0x0e00_0000 + (frame.tick % 1024) * 64 + wrecks.len() as u32;
                     unit.health = if *airborne { 0.04 } else { 0.7 };
@@ -392,7 +386,7 @@ pub(super) fn crashes(
         }
         u.prev_pos = u.pos;
         u.pos = p.extend(z).to_array();
-        u._pad2 = [u._pad2[1], t * 4.2];
+        u.bank = [u.bank[1], t * 4.2];
         frame.units.push(*u);
         true
     });
@@ -444,11 +438,11 @@ mod tests {
     fn simultaneous_deaths_use_individual_models_and_ground_positions() {
         let mut frame = RenderFrame::default();
         let sprites = [BASE, PLANE].map(|kind| {
-            frame.units.push(mc_sim::mirror::UnitInstance {
+            frame.units.push(UnitInstance {
                 unit_id: ENCOUNTERS + u32::from(kind),
                 blueprint: u32::from(kind),
                 pos: [0.0, 0.0, f32::from(kind)],
-                ..mc_sim::mirror::UnitInstance::zeroed()
+                ..UnitInstance::default()
             });
             Sprite {
                 kind: BURST,
@@ -474,7 +468,7 @@ mod tests {
         frame.events.clear();
         frame.units.clear();
         crashes(&mut wrecks, &mut frame, 3, |_| 0.0);
-        assert_eq!(frame.units[0].owner_flags, mc_sim::mirror::KIND_WRECK);
+        assert_eq!(frame.units[0].owner_flags, KIND_WRECK);
         assert!(frame.units[1].pos[2] < f32::from(PLANE));
         assert!(frame.events.is_empty());
         crashes(&mut wrecks, &mut frame, 60, |_| 0.0);
@@ -545,10 +539,10 @@ mod tests {
             ..Default::default()
         };
         let model = BlueprintId(17);
-        frame.units.push(mc_sim::mirror::UnitInstance {
+        frame.units.push(UnitInstance {
             unit_id: CORE_ID,
             blueprint: u32::from(model.0),
-            ..mc_sim::mirror::UnitInstance::zeroed()
+            ..UnitInstance::default()
         });
         for (radius, steps, first) in [(6, 3, true), (6, 0, false), (8, 2, false)] {
             burst.radius = radius;

@@ -1,15 +1,15 @@
 //! Gather simultaneous pilots before choosing voices. Two pilots firing
 //! different kits should both be audible. Identical volleys share one voice.
-use crate::ui::arena::protocol::*;
+use crate::protocol::*;
 
 #[derive(Default)]
-pub(in crate::ui::arena) struct Voices {
+pub(crate) struct Voices {
     charge: [u8; 4],
     casting: [bool; 4],
 }
 
 impl Voices {
-    pub(in crate::ui::arena) fn step(
+    pub(crate) fn step(
         &mut self,
         sprites: &[Sprite],
         mut play: impl FnMut(&'static str, f32, f32, f32),

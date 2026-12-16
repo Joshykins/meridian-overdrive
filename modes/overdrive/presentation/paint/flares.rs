@@ -161,7 +161,7 @@ fn spawn(ui: &mut Ui, c: Vec2, r: f32, s: &Sprite, tint: u32) -> f32 {
     if t >= 1. {
         return r;
     }
-    let gain = mc_render::tune!("overdrive.spawn_glow", 1.0).clamp(0., 2.);
+    let gain = tune!("overdrive.spawn_glow", 1.0).clamp(0., 2.);
     let a = 1. - t;
     let flash = (1. - (t - 0.35).abs() * 3.).max(0.);
     let scale = 1. - 0.55 * (1. - t * 3.).max(0.).powi(2) + 0.19 * flash;
@@ -281,11 +281,11 @@ pub(super) fn special(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite, time: f32) {
     let r = f32::from(s.radius) * k;
     let tint = s.tint;
     let f = f32::from(s.strength) / 100.;
-    let gain = mc_render::tune!("overdrive.surge_width", 1.0).clamp(0.5, 2.) * k;
+    let gain = tune!("overdrive.surge_width", 1.0).clamp(0.5, 2.) * k;
     match s.kind {
         LOADOUT_FX if tint == PILUM_RED => {
             let dir = direction(s);
-            let size = mc_render::tune!("overdrive.carillon_size", 1.).clamp(0.5, 1.6);
+            let size = tune!("overdrive.carillon_size", 1.).clamp(0.5, 1.6);
             for i in 0..s.strength.saturating_add(1).min(CARILLON_CAP) {
                 let (forward, side) = carillon_slot(i);
                 let pos = c + (dir * forward as f32 + dir.perp() * side as f32) * k;
@@ -357,7 +357,7 @@ fn collected(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite, life: f32) {
     } else {
         [s.tint; 2]
     };
-    let gain = mc_render::tune!("overdrive.pickup_glow", 1.0).clamp(0., 2.);
+    let gain = tune!("overdrive.pickup_glow", 1.0).clamp(0., 2.);
     for j in 0..count {
         let dir = Vec2::from_angle(j as f32 * TAU / count as f32 + 0.82 * t);
         let r = 16. + (1. - a * a) * reach * (0.55 + (j * 31 % 47) as f32 / 100.);

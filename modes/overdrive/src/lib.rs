@@ -1065,9 +1065,9 @@ impl Mode for Run {
             }
         }
         if self.director.design.is_some() {
-            host::mission_var_set("studio.chapter", self.director.chapter as i64)?;
-            host::mission_var_set("studio.counter", self.director.counter.into())?;
-            host::mission_var_set("studio.sounds", self.director.sounds as i64)?;
+            host::mission_var_set("local.chapter", self.director.chapter as i64)?;
+            host::mission_var_set("local.counter", self.director.counter.into())?;
+            host::mission_var_set("local.sounds", self.director.sounds as i64)?;
             if saved != self.director.saved && self.pilots.len() == 1 {
                 let bank = Bank::new("self", "career", 1);
                 bank.set("rewards", self.director.saved.into())?;

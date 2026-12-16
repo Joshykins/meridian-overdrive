@@ -41,7 +41,7 @@ pub(super) fn field(
     let sprites = &rt.guest.backend().sprites;
     let core = sprites.iter().find(|s| s.kind == CORE);
     let time = rt.tick as f32 / 60.0;
-    let visibility = mc_render::tune!("overdrive.contrast", 1.0).clamp(0.6, 1.5);
+    let visibility = tune!("overdrive.contrast", 1.0).clamp(0.6, 1.5);
     score.shockwave(ui, origin, k);
     let b = rt.guest.backend();
     let owned: [bool; 9] =

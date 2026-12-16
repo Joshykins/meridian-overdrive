@@ -184,6 +184,9 @@ impl Run {
             }
             Bonus::Boon => {
                 let i = usize::from(r.amount);
+                if i >= self.gear.levels.len() {
+                    return;
+                }
                 self.gear.levels[i] = self.gear.levels[i].max(1);
                 self.gear.rarities[i] = self.gear.rarities[i].max(r.grade as u8);
                 self.log.rarities[i] = self.gear.rarities[i];

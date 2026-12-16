@@ -70,7 +70,7 @@ pub(super) fn beam(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite, time: f32) {
     let side = d.perp();
     let start = c + d * 23. * k;
     let end = c + d * 1500. * k;
-    let glow = mc_render::tune!("overdrive.aeb_glow", 1.).clamp(0., 2.);
+    let glow = tune!("overdrive.aeb_glow", 1.).clamp(0., 2.);
     if s.kind == ATTACK_FX {
         let t = f32::from(s.strength) * 0.01;
         let focus = start + d * 28. * k;
@@ -159,7 +159,7 @@ pub(super) fn sponsor_fx(ui: &mut Ui, c: Vec2, k: f32, s: &Sprite, owned: &[bool
     if s.kind == BOLT && PATRON_COLORS.contains(&s.tint) {
         // A boon-generated shot carries its own source. Do not decorate a
         // whole nova with every effect on the pilot's primary weapon.
-        let tail = mc_render::tune!("overdrive.boon_trail", 1.).clamp(0.4, 2.) * k;
+        let tail = tune!("overdrive.boon_trail", 1.).clamp(0.4, 2.) * k;
         let color = rgb(s.tint, 0.96);
         ui.stroke(c - d * 25. * tail, c, 6. * k, rgb(s.tint, 0.24));
         ui.stroke(c - d * 18. * tail, c, 2.2 * k, color);

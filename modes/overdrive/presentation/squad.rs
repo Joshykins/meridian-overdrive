@@ -37,7 +37,7 @@ impl Room {
         s.flight_plan(ui, left, charts)?;
         let row = |y, h| Rect::new(r.x, r.y + y, r.w, h);
         let host = self.host();
-        let online = self.server.online() && !self.busy;
+        let online = self.lobby.online && !self.busy;
         let me = self
             .lobby
             .players
@@ -46,7 +46,7 @@ impl Room {
         let ready = me.is_some_and(|p| p.ready);
         let launching = self.lobby.countdown_ms > 0;
         let top = (r.h * 0.46).clamp(260.0, 338.0);
-        let (label, enabled) = if self.net.is_some() {
+        let (label, enabled) = if self.local.is_some() {
             let craft = r.x + r.w * 0.39;
             let weapon = r.x + r.w * 0.59;
             let badge = r.right() - 136.0;
@@ -74,21 +74,16 @@ impl Room {
                 );
                 lobby::seat(ui, b, i, &name, craft - b.x - 58.0, pilot.is_some());
                 if let Some(p) = pilot {
-                    let person = lineup::Occupant {
-                        ready: p.ready,
-                        host: Some(p.slot) == self.lobby.host,
-                        map: p.map,
-                        ..Default::default()
-                    };
-                    if !person.host {
-                        lineup::ready_row(ui, i, b, person.ready);
+                    let is_host = Some(p.slot) == self.lobby.host;
+                    if !is_host {
+                        send(Draw::ReadyRow(i, b, p.ready));
                     }
                     if let Some(n) = fighter(&p.setup) {
                         ui.label(craft, b.mid_y(), pen::VALUE_TEXT, &s.word("airframe", n));
                         ui.label(weapon, b.mid_y(), pen::BODY_DIM, &s.word("weapon", n));
                     }
                     let cell = Rect::new(badge, b.mid_y() - 15.0, 128.0, 30.0);
-                    let _ = lineup::ready_cell(ui, i, i, cell, &person, false);
+                    send(Draw::ReadyCell(i, cell, p.ready, is_host));
                 }
             }
             let invite = row(32.0 + 4.0 * step, 38.0);
@@ -96,16 +91,16 @@ impl Room {
                 r.x,
                 invite.mid_y(),
                 pen::VALUE_TEXT,
-                &format!("Room code     {}", self.invite),
+                &format!("Room code     {}", self.lobby.invite),
             );
             if ui.button(
                 id("copy-flight", 0),
                 Rect::new(r.right() - 161.0, invite.y, 161.0, invite.h),
                 "Copy invite",
                 ButtonKind::Secondary,
-                !self.invite.is_empty(),
+                !self.lobby.invite.is_empty(),
             ) {
-                self.message = if crate::clipboard::copy(&self.invite).is_ok() {
+                self.message = if room(CopyInvite).is_ok() {
                     "Invite copied"
                 } else {
                     "Could not copy invite"
@@ -135,7 +130,7 @@ impl Room {
                 pen::BODY_TEXT,
                 if online {
                     "Invite friends with a private room code."
-                } else if crate::account::licence().is_none() {
+                } else if !self.lobby.signed_in {
                     "Sign in to host or join an online game."
                 } else {
                     "Connecting to the lobby server…"
@@ -148,16 +143,7 @@ impl Room {
                 ButtonKind::Secondary,
                 online,
             ) {
-                self.server
-                    .client()
-                    .unwrap()
-                    .create_room(
-                        &s.rt.title,
-                        s.rt.def.seats.max_players.min(4),
-                        true,
-                        self.content,
-                    )
-                    .map_err(|e| e.to_string())?;
+                room(Create)?;
                 self.busy = true;
             }
             ui.section(r.x, r.y + top - 106.0, r.w, "Join a friend");
@@ -169,20 +155,14 @@ impl Room {
                 &mut self.code_input,
                 16,
             );
-            (
-                "Join room",
-                online && self.code_input.trim().parse::<mc_net::RoomCode>().is_ok(),
-            )
+            ("Join room", online && !self.code_input.trim().is_empty())
         };
         let previous = s.option("airframe");
         s.fighters(ui, row(top, r.h - top), !ready && !launching)?;
         if self.local.is_some() && previous != s.option("airframe") {
-            if let Some(n) = self.net.as_mut() {
-                n.set_setup(vec![s.option("airframe")])
-                    .map_err(|e| e.to_string())?;
-            }
+            room(Setup(vec![s.option("airframe")]))?;
         }
-        let note = if self.busy && self.net.is_none() {
+        let note = if self.busy && self.local.is_none() {
             "Connecting…"
         } else if ready {
             "Select Not ready to change your fighter."
@@ -201,21 +181,14 @@ impl Room {
             None,
         );
         if action.launch {
-            if let Some(net) = self.net.as_mut() {
-                if host {
-                    net.request_start();
-                } else {
-                    net.set_ready(!ready);
-                }
-            } else if let Ok(code) = self.code_input.trim().parse::<mc_net::RoomCode>() {
-                self.server.client().unwrap().find_room(code);
+            if self.local.is_some() {
+                room(if host { Start } else { Ready(!ready) })?;
+            } else {
+                room(Join(self.code_input.trim().into()))?;
                 self.busy = true;
             }
         }
-        Ok(
-            action.back
-                || (ui.interactive && ui.mem.editing.is_none() && ui.input.key(Key::Escape)),
-        )
+        Ok(action.back || (ui.interactive && !ui.editing && ui.input.key(Key::Escape)))
     }
 }
 
@@ -226,14 +199,18 @@ fn fighter(setup: &[u8]) -> Option<u8> {
     }
 }
 
-fn commands(tick: &TickBundle, slots: &[PlayerId], leader: Option<PlayerId>) -> ([i64; 4], u8) {
+fn commands(
+    tick: &[(PlayerId, Vec<Vec<u8>>)],
+    slots: &[PlayerId],
+    leader: Option<PlayerId>,
+) -> ([i64; 4], u8) {
     let mut bits = [AUTO; 4];
     let mut pick = 0;
-    for p in &tick.players {
-        let Some(i) = slots.iter().position(|slot| *slot == p.slot) else {
+    for (slot, commands) in tick {
+        let Some(i) = slots.iter().position(|id| id == slot) else {
             continue;
         };
-        for command in &p.commands {
+        for command in commands {
             if let [low, high, choice] = command.as_slice() {
                 let keys = i64::from(u16::from_le_bytes([*low, *high]));
                 bits[i] = AUTO
@@ -249,7 +226,7 @@ fn commands(tick: &TickBundle, slots: &[PlayerId], leader: Option<PlayerId>) -> 
                             | SPECIAL
                             | ENTER_GATE
                             | WAKE));
-                if Some(p.slot) == leader && (1..=67).contains(choice) {
+                if Some(*slot) == leader && (1..=67).contains(choice) {
                     pick = *choice;
                 }
             }
