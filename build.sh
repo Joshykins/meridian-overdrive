@@ -26,10 +26,11 @@ staging=$(mktemp -d "${TMPDIR:-/tmp}/meridian-example.XXXXXXXX")
 trap 'rm -rf "$staging"' EXIT
 mkdir -p "$staging/$mode/scripts"
 # Keep local paths and compiler symbol hashes out of the multiplayer content ID.
-env -u RUSTFLAGS -u CARGO_BUILD_TARGET CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root/.meridian=meridian" \
+env -u RUSTFLAGS -u CARGO_BUILD_TARGET -u CARGO_ENCODED_RUSTFLAGS \
+    RUSTC_WRAPPER="$root/guest-rustc.sh" MERIDIAN_GUEST="$mode" MERIDIAN_SDK_PATH="$root/.meridian" \
     cargo rustc --lib --target wasm32-unknown-unknown --release --locked \
-    --manifest-path "modes/$mode/Cargo.toml" --target-dir "$out/guest" -- -Cstrip=symbols
-cp "$out/guest/wasm32-unknown-unknown/release/$mode.wasm" "$staging/$mode/scripts/"
+    --manifest-path "modes/$mode/Cargo.toml" --target-dir "$out/stable" -- -Cstrip=symbols
+cp "$out/stable/wasm32-unknown-unknown/release/$mode.wasm" "$staging/$mode/scripts/"
 if [[ -f "$bundle/model_gen/Cargo.toml" ]]; then
     mkdir -p "$staging/$mode/meshes"
     cargo run --release --manifest-path "$bundle/model_gen/Cargo.toml" \
