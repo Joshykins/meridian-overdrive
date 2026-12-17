@@ -1,0 +1,32 @@
+// Installed Meridian models. Repack and use Reload game in the studio.
+// Shrike, reserve interceptor, then the three bosses. Extra pilot hulls follow.
+(
+    models: (
+        "aster_t1_interceptor",
+        "edict_t2_interceptor",
+        "aster_t3_assault_aircraft",
+        "regency_t3_strategic_bomber",
+        "edict_t3_strategic_bomber",
+    ),
+    support: ("aster_t1_air_scout", "regency_t3_assault_aircraft", "edict_t2_assault_aircraft"),
+    hulls: ("edict_t2_gunship", "regency_t2_interceptor"),
+    // Offering units, in the same order as patron.0 through patron.8.
+    patrons: (
+        "aster_t3_sniper", "aster_t1_engineer", "aster_t2_mobile_shield",
+        "edict_t1_mobile_artillery", "edict_t1_tank", "edict_t1_scout",
+        "regency_t1_scout", "regency_t1_mobile_aa", "regency_t1_raider",
+    ),
+    // Aster, Edict, Regency. Each row names a land and sea base, radar,
+    // sonar, anti-air tower, boat, inland raider and strike aircraft.
+    encounters: (
+        ("aster_t1_air_factory", "aster_t1_naval_factory", "aster_t1_radar", "aster_t2_sonar",
+         "aster_t2_aa", "aster_t1_attack_boat", "aster_t2_hover", "aster_t1_bomber"),
+        ("edict_t1_air_factory", "edict_t1_naval_factory", "edict_t1_radar", "edict_t2_sonar",
+         "edict_t2_aa", "edict_t1_attack_boat", "edict_t1_attack_boat", "edict_t1_bomber"),
+        ("regency_t1_air_factory", "regency_t1_naval_factory", "regency_t1_radar", "regency_t2_sonar",
+         "regency_t2_aa", "regency_t1_attack_boat", "regency_t3_wake_tank", "regency_t1_bomber"),
+    ),
+    // Ground scale and flight height above the corridor, in metres.
+    metres_per_point: 0.32,
+    altitude: 76.0,
+)

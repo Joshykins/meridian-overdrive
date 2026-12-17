@@ -1,0 +1,13 @@
+// The upper fifth blooms as the filter opens, then falls behind the pulse.
+Synth((
+    oscs: [
+        (wave: Pulse, shape: 0.33, gain: 0.46, unison: 2, detune: 5.0, width: 0.7),
+        (wave: Triangle, gain: 0.43, octave: -1),
+        (wave: Saw, gain: 0.19, octave: 1, semi: 7, fine: 2.0),
+    ],
+    filter: (mode: LowPass4, cutoff: 1643.0, resonance: 0.21, env: 1.38, keytrack: 0.56, velocity: 0.51),
+    amp: (a: 0.008, d: 0.59, s: 0.61, r: 0.13),
+    mod_env: (a: 0.041, d: 0.47, s: 0.12, r: 0.119),
+    lfos: [(to: Pitch, rate: 5.41, amount: 0.12, delay: 0.27), (to: Shape, rate: 0.63, amount: 0.25)],
+    glide: 0.024, mono: true,
+))

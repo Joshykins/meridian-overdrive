@@ -1,0 +1,2 @@
+(kind: Map, id: "cloudbreak", name: "Cloudbreak", version: "1.0.0",
+ dependencies: [("overdrive", "^6.2")])
