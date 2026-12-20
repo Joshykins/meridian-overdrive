@@ -9,6 +9,9 @@ import api::{
     Bank, HostResult, ModeInput,
 };
 
+module catalog;
+module sortie;
+module theatre;
 module protocol;
 import protocol::*;
 
@@ -190,6 +193,7 @@ fn nova(bolts: ~List<Bolt>, gear: @Gear, pos: Point, count: i32, tint: u32) {
 type Burst = (Point, u32, u32, u8, u8);
 
 struct Run {
+    sortie: Option<Box<sortie::Sortie>>,
     director: designer::Director,
     route: u8,
     warp: Option<warp::Warp>,
@@ -233,6 +237,7 @@ extend Run {
         // Force the shared integer sine table to initialise on the init budget.
         let _ = Angle::ZERO.sin();
         var run = Self {
+            sortie: None,
             director: Default::default(),
             route: 0,
             warp: None,
@@ -975,6 +980,11 @@ extend Run {
 
 game Run {
     init(input) {
+        if matches(input.map.as_str(), "hangar" | "sortie") {
+            var run = Self::new(input, 0, false, 0);
+            run.sortie = sortie::open(input)?;
+            return Ok(run);
+        }
         host::view_set(SCENE, asset("scene.ron"))?;
         if input.map == "practice" {
             return Ok(Self::new(input, 0, false, 0));
@@ -1001,6 +1011,7 @@ game Run {
         Ok(run)
     }
     tick(_) {
+        if let Some(game) = self.sortie.as_mut() { return game.step(); }
         self.director.budget = 64;
         self.director.sounds = 0;
         let previous = (

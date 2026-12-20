@@ -81,13 +81,23 @@ fn music(audio: @Audio, route: u8, boss: bool, duck: bool) {
         duck,
     )
 }
-canvas (Studio, Option<canvas::scene::Blueprints>) {
+module catalog;
+module theatre;
+module cockpit;
+enum Screen { Campaign(Studio), Sortie(cockpit::Deck) }
+canvas (Screen, Option<canvas::scene::Blueprints>) {
     open(launch) {
         load_tuning();
-        (Studio::new(launch)?, None)
+        let screen=if launch.def.design.is_some() {Screen::Campaign(Studio::new(launch)?)}
+            else {Screen::Sortie(cockpit::Deck::new(launch)?)};
+        (screen,None)
     }
     frame(f) {
         let (s, _) = state;
+        let s=match s {
+            Screen::Sortie(deck)=>{deck.frame(~f.ui(),~output)?;return Ok(output);}
+            Screen::Campaign(v)=>v,
+        };
         s.world.begin_frame();
         var ui = f.ui();
         output.exit = s.draw(~ui, Some(~previews::Previews))?;
@@ -111,6 +121,13 @@ canvas (Studio, Option<canvas::scene::Blueprints>) {
     }
     world(size, viewport, water, time) {
         let (s, book) = state;
+        let s=match s {
+            Screen::Sortie(deck)=>{
+                deck.world(size,viewport,water,time,book.get_or_insert_with(||call(Request::Models)))?;
+                return Ok(output);
+            }
+            Screen::Campaign(v)=>v,
+        };
         s.world.render(
             size,
             viewport,

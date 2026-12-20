@@ -1,0 +1,611 @@
+fn check_profile() -> HostResult<()> {
+    let bank = Bank::new("self", "career", 1);
+    let mut input = ModeInput { map: "hangar".into(), players: 1, values: Default::default() };
+    if !bank.flag("migrated")? {
+        bank.set("renown", 100)?;
+        bank.set("hull", 1)?;
+        // The older threshold system could grant a free first rank.
+        let grandfathered = career(@input)?;
+        assert(grandfathered.salvage == 100);
+        bank.set_flag("migrated", false)?;
+        bank.set("spent", 35)?;
+        bank.set("aegis", 8)?;
+        let old = career(@input)?;
+        assert(old.salvage == 108 && old.fleet == 7);
+        input.values.0.insert("buy".into(), 4);
+        let bought = career(@input)?;
+        assert(bought.salvage == 103 && bought.ranks[0] == 1);
+        input.values.0.clear();
+    }
+    input.values.0.insert("flight".into(), 55);
+    input.values.0.insert("total".into(), 25);
+    for _ in 0..2 {
+        let loaded = career(@input)?;
+        assert(loaded.salvage == 128 && loaded.ranks[0] == 1);
+        assert(bank.get("renown")? == 100 && bank.get("hull")? == 1);
+    }
+    Ok(())
+}
+// Walk the full collision perimeter, fly over the city and fire on a hangar.
+fn detour(seed: u32) {
+    let mut s = Box::new(Sortie { seed, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, ..Default::default() },
+        ..Default::default()
+    });
+    s.enter(0, 0);
+    let wall = s.peaks[0].0;
+    let city = s.city.iter().find(|v| v.kind == 32).unwrap();
+    let low = Pos(city.x, city.y);
+    assert(s.blocked(wall, true) && s.blocked(wall, false));
+    assert(!s.blocked(low, true) && !s.blocked(low, false));
+    let p = ~s.pilots[0];
+    p.h.x = wall.0 - 80;
+    p.h.y = wall.1;
+    for (key, n) in [(4, 8), (2, 16), (8, 8)] {
+        for _ in 0..n {
+            s.pilots[0].input.value = CONFIRM | key;
+            s.fly(0);
+        }
+    }
+    assert(s.pilots[0].pos() == Pos(wall.0 + 80, wall.1));
+    let p = ~s.pilots[0];
+    p.h.x = low.0 - 80;
+    p.h.y = low.1;
+    p.input.value = CONFIRM | 2;
+    for _ in 0..16 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].pos() == Pos(low.0 + 80, low.1));
+    let j = s.foes.iter().position(|e| e.kind == HANGAR_PAD).unwrap();
+    let aim = s.foes[j].pos;
+    // The neighbouring lot can itself be a peak. Approach along the
+    // diagonal corridor between lots instead of spawning in that peak.
+    let p = ~s.pilots[0];
+    p.h.x = aim.0 + 80;
+    p.h.y = aim.1 + 120;
+    p.input.value = CONFIRM | 4;
+    for _ in 0..4 {
+        s.fly(0);
+    }
+    let q = s.pilots[0].pos();
+    assert(q == Pos(aim.0 + 80, aim.1 + 80));
+    s.launch(0, ATTACK, q, q.aim(aim), 48, 23, 10, 45, 60, false);
+    for _ in 0..5 {
+        s.firearms();
+    }
+    assert(s.foes[j].hp < s.foes[j].max);
+}
+fn cover() {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, x: 710, y: 400, ..Default::default() },
+        ..Default::default()
+    });
+    let ridge = Pos(800, 400);
+    s.peaks.push((ridge, 58));
+    s.pilots[0].input.value = CONFIRM | ROLL | 2;
+    for _ in 0..6 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].h.x < 728);
+    assert(!s.blocked(s.pilots[0].orb(0, @s.peaks), false));
+    for peaks in [true, false] {
+        if !peaks {
+            s.peaks.clear();
+            s.city.push(ridge.glyph(32, 0, 0));
+        }
+        s.launch(0, ATTACK, Pos(690, 400), 0, 48, 20, 9, 30, 60, false);
+        s.shots.push(Round {
+            pos: Pos(910, 400),
+            a: 32768,
+            speed: 14,
+            power: 200,
+            source: 0,
+            grazed: 0,
+        });
+        for _ in 0..9 {
+            s.firearms();
+            s.incoming();
+        }
+        assert(s.bolts.is_empty() == peaks && s.shots.is_empty() == peaks);
+    }
+    for (x, y, dir, end) in [
+        (WEST + 26, 100, 1, Pos(WEST + 20, 100)),
+        (EAST - 26, 100, 2, Pos(EAST - 20, 100)),
+        (50, NORTH + 26, 4, Pos(50, NORTH + 20)),
+        (50, SOUTH - 26, 8, Pos(50, SOUTH - 20)),
+    ] {
+        let p = ~s.pilots[0];
+        p.h.x = x;
+        p.h.y = y;
+        p.input.value = CONFIRM | dir;
+        s.fly(0);
+        assert(s.pilots[0].pos() == end && end.inside());
+    }
+}
+fn survey(n: i32) {
+    let mut s = Box::new(Sortie {
+        seed: (n * 701 + 227) as u32,
+        difficulty: 100,
+        pace: 100,
+        budget: 160,
+        ..Default::default()
+    });
+    s.pilots.push(Pilot::default());
+    s.b.room = [0, 1, 8, 9, 16, 17, 24, 25][(n / 8 % 8) as usize];
+    s.enter(n % 8, 19);
+    let coast = @COAST[s.b.coast()];
+    assert(!s.blocked(s.pilots[0].pos(), true));
+    let mut pads = 0;
+    for e in @s.foes {
+        if matches(e.kind, 0..=4 | REACTOR) {
+            let q = e.pos;
+            assert(coast[(q.1 / 160 - 1) as usize].as_bytes()[(q.0 / 160) as usize] != 46);
+            assert(s.city.iter().any(|v| v.kind == 34 && v.x == q.0 && v.y == q.1));
+            assert(s.peaks.iter().all(|w| !q.near(w.0, e.r + w.1)));
+            pads += 1;
+        }
+    }
+    let peaks = s.peaks.clone();
+    for @(q, r) in @peaks {
+        assert(s.blocked(q, true) && s.blocked(q, false));
+        assert(!s.blocked(Pos(q.0 + r + 1, q.1), false));
+        assert(GATE_X.iter().all(|@x| !q.near(Pos(x, GATE_Y), r + 72)));
+    }
+    for v in s.city.iter().filter(|v| v.kind == 32) {
+        assert(!s.blocked(Pos(v.x, v.y), true) && !s.blocked(Pos(v.x, v.y), false));
+    }
+    s.clear();
+    assert(s.peaks == peaks);
+    assert(s.city.iter().filter(|v| v.kind == 34).count() == pads);
+}
+// Drive real input edges in a clean, unmodified airframe.
+fn flight_inputs(craft: i32) {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, craft, ..Default::default() },
+        ..Default::default()
+    });
+    s.enter(9, 14);
+    let p = ~s.pilots[0];
+    p.input.x = 710;
+    p.input.y = 200;
+    p.input.value = 2 | ROLL;
+    s.fly(0);
+    let h = s.pilots[0].h;
+    assert(h.x == 742 && h.y == 1030 && h.dash == 54 && s.bolts.is_empty());
+    for _ in 0..6 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].h.x == 912 && s.pilots[0].h.dash == 48);
+    // Simultaneous input starts just the special. Holding Attack through
+    // its windup must not leak a shot or a charge.
+    s.pilots[0].input.value = CAST | SHOOT;
+    s.fly(0);
+    s.pilots[0].input.value = SHOOT;
+    for _ in 0..if craft == 1 { 9 } else { 14 } {
+        s.fly(0);
+    }
+    assert(s.bolts.len() == [9, 1, 8][craft as usize]);
+    assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
+    assert(s.pilots[0].h.charge == 0);
+    if craft == 2 {
+        assert(s.bolts[0].target != s.bolts[1].target);
+        for _ in 0..4 {
+            s.firearms();
+        }
+        assert(s.bolts.len() == 8);
+        for (i, b) in s.bolts.iter().enumerate() {
+            assert(s.bolts[..i].iter().all(|other| other.pos != b.pos));
+        }
+    }
+    s.bolts.clear();
+    s.pilots[0].cooldown = 0;
+    if craft == 0 {
+        for _ in 0..20 {
+            s.fly(0);
+        }
+        assert(s.bolts.is_empty());
+        s.pilots[0].input.value = 0;
+        s.fly(0);
+        assert(s.bolts.len() == 1 && s.bolts[0].power == 23500 && s.bolts[0].pierce > 0);
+    } else if craft == 1 {
+        for _ in 0..17 {
+            s.fly(0);
+        }
+        assert(s.bolts.len() == 5 && s.bolts[0].pos != s.bolts[1].pos);
+        assert(s.bolts[3].pierce == 0 && s.bolts[4].pierce > 0);
+        assert(s.bolts[4].power > s.bolts[3].power);
+    } else {
+        s.fly(0);
+        assert(s.bolts.len() == 1 && s.bolts[0].r == 27 && s.bolts[0].pierce > 0);
+    }
+}
+fn rejoin_vote() {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, ..Default::default() });
+    for _ in 0..2 {
+        s.pilots.push(Pilot {
+            h: PilotLog { hp: 10000, max: 10000, ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.enter(0, 14);
+    s.clear();
+    s.pilots[0].input.value = CONFIRM;
+    s.pilots[1].lost = 149;
+    s.advance();
+    assert(s.pilots[1].h.offline == 0);
+    s.advance();
+    assert(s.pilots[1].h.offline == 1);
+    s.pilots[1].input.value = CONFIRM;
+    s.advance();
+    assert(s.pilots[1].active() && s.pilots[1].h.earned == 30);
+    s.pilots[0].h.x = 800;
+    s.pilots[0].h.y = 100;
+    s.pilots[0].input.value |= USE;
+    s.advance();
+    assert(s.b.room == 0);
+    s.pilots[1].lost = 150;
+    s.pilots[1].input.value = 0;
+    s.advance();
+    assert(s.b.room == 1 && s.pilots[0].h.earned == 30 && s.pilots[1].h.earned == 30);
+}
+fn proofs() {
+    for n in 0..4 {
+        let ship = Foe { kind: CAPITAL, hull: n as i32, pos: Pos(800, 385), r: BEAM[n], ..Default::default() };
+        if n == 1 {
+            assert(ship.touches(Pos(420, 200), 0) && ship.touches(Pos(420, 570), 0));
+            assert(!ship.touches(Pos(350, 385), 0));
+        }
+        if n == 2 {
+            assert(!ship.touches(Pos(1190, 480), 8));
+        }
+        for x in [if n == 1 { 400 } else { 800 - HALF_LENGTH }, 800, 800 + HALF_LENGTH] {
+            assert(ship.touches(Pos(x, 385), 0));
+            assert(!ship.touches(Pos(x, if n == 1 { 650 } else { 396 + ship.r }), 10));
+        }
+        assert(!ship.touches(Pos(813 + HALF_LENGTH, 385), 12));
+        for [x, y] in GUN_PORTS[n] {
+            let g = Foe { kind: BATTERY, pos: Pos(800 + x, 385 + y), r: 42, ..Default::default() };
+            assert(ship.touches(g.pos, g.r + 12));
+            let p = Pos(g.pos.0, 805);
+            assert(g.in_line(p, 49152, 4) && !g.in_line(p, 16384, 4));
+            assert(!g.in_line(Pos(p.0 + 64, p.1), 49152, 4));
+        }
+    }
+    let mut c = Career::default();
+    assert(c.buy(2) && !c.buy(2) && !c.buy(1));
+    c.salvage = 119;
+    assert(c.buy(0) && c.salvage == 59 && !c.buy(1));
+    for k in 0..6 {
+        for n in 0..LIMITS[k] {
+            let price = COSTS[k][n as usize];
+            c.salvage = price - 1;
+            assert(!c.buy(k + 3));
+            c.salvage += 1;
+            assert(c.buy(k + 3) && c.salvage == 0);
+            assert(Career::read(c.pack()) == Some(c.ranks));
+        }
+        c.salvage = 999;
+        assert(!c.buy(k + 3));
+    }
+    assert(Career::read(15).is_none());
+    let mut pairs = [[false; 9]; 9];
+    for k in 0..171 {
+        let mut h = PilotLog::default();
+        let card = @CARDS[k];
+        assert(h.eligible(k) == (k < 135 && k % 15 < 8));
+        if k >= 135 {
+            let [a, b] = card.owners;
+            assert(a < b && !pairs[a][b]);
+            pairs[a][b] = true;
+        }
+        for g in @card.groups {
+            if g[0] != 255 {
+                let v = g
+                    .iter()
+                    .copied()
+                    .find(|@a| a != 255 && h.replaceable(a as usize).is_none())
+                    .unwrap();
+                h.install(v as usize);
+            }
+        }
+        assert(h.eligible(k) && !h.has(k));
+        h.install(k);
+        assert(!h.eligible(k));
+    }
+    let mut h = PilotLog::default();
+    h.install(MIRROR_SALVO);
+    h.install(ARC_SHOT);
+    assert(h.core(0) == Some(ARC_SHOT) && !h.has(MIRROR_SALVO));
+}
+extend Sortie {
+    update rules() {
+        self.budget = 160;
+        let mut h = self.pilots[0].h;
+        h.guard = 0;
+        for c in [MIRROR_SALVO, RESERVE_FIELD, BREACH, HARD_RETURN, PHALANX] {
+            h.install(c);
+        }
+        self.pilots[0].h = h;
+        self.bolts.clear();
+        self.foes.clear();
+        self.peaks.clear();
+        let q = Pos(600, 400);
+        self.spawn(CAPITAL, q, true, None);
+        let before = self.foes[0].hp;
+        self.damage(0, 0, 10000, 0, true);
+        assert(self.foes[0].hp == before - 10000);
+        self.damage(0, 0, 10000, 0, false);
+        assert(self.foes[0].hp == before - 22500);
+        self.shots.push(Round { pos: q, a: 0, speed: 8, power: 1, source: 0, grazed: 0 });
+        self.shots.push(Round { pos: Pos(650, 420), a: 0, speed: 8, power: 4, source: 0, grazed: 0 });
+        self.parry_volume(0, q, 10);
+        assert(self.bolts.len() == 1 && self.bolts[0].power == 3500 && self.shots[1].speed == 8);
+        assert(self.pilots[0].h.barrier == 0);
+        self.hurt(0, 1000, 1);
+        assert(self.pilots[0].h.dome == 60 && self.pilots[0].h.hp == 10000);
+        for _ in 0..60 {
+            self.pilots[0].timers();
+        }
+        assert(self.pilots[0].h.barrier == 360);
+        self.pilots[0].h.rank[2] = 5;
+        self.hurt(0, 30000, 1);
+        assert(self.pilots[0].h.hp == 5000);
+        self.pilots[0].h.guard = 0;
+        self.hurt(0, 30000, 1);
+        assert(self.pilots[0].h.hp == 0);
+        if self.pilots.len() > 1 {
+            self.pilots[1].input.value = HELD;
+            for _ in 0..60 {
+                self.rescue();
+            }
+            assert(self.pilots[0].h.hp == 3333);
+            self.pilots[2].h.hp = 0;
+        }
+        self.pilots[0].h.hp = 5000;
+        self.pilots[0].h.rank[3] = 1;
+        self.b.reward = 14;
+        self.clear();
+        self.clear();
+        for p in @self.pilots {
+            assert(p.h.hp > 0 && p.h.earned == 30);
+        }
+        assert(self.pilots[0].h.hp == 5050);
+        if self.pilots.len() > 1 {
+            for p in ~self.pilots {
+                p.h.y = GATE_Y;
+                p.h.x = 400;
+                p.input.value = USE;
+            }
+            self.pilots[1].h.x = 800;
+            self.gates();
+            assert(self.b.room == 0);
+            self.pilots[1].h.x = 400;
+            self.gates();
+            assert(self.b.room == 1);
+        }
+        self.enter(8, 17);
+        let p = ~self.pilots[0];
+        p.h.credits = 50;
+        p.input.value = 1 << 10;
+        self.choose(0);
+        self.choose(0);
+        assert(self.pilots[0].h.credits == 15 && self.pilots[0].h.earned == 30);
+        self.b.room = 0;
+        for p in ~self.pilots {
+            *p = Pilot {
+                h: PilotLog { hp: 10000, max: 10000, ..Default::default() },
+                ..Default::default()
+            };
+        }
+        self.enter(0, 0);
+    }
+    // Exercise all destinations through the real success and gate handlers.
+    // Only objective destruction and time expiry are accelerated.
+    update route_check() {
+        let room = self.b.room;
+        assert(room >= 0 && room < 30);
+        assert((self.b.mission == 9) == BOSS_ROOMS.contains(@room));
+        let prev = self.pilots[0].h.earned;
+        if self.b.phase == STORE {
+            self.clear();
+            assert(self.pilots[0].h.earned == prev);
+        } else {
+            assert(self.b.phase == FLIGHT);
+            for p in @self.pilots {
+                assert(!self.blocked(p.pos(), true));
+            }
+            for e in @self.foes {
+                assert(!self.blocked(e.pos, false));
+            }
+            assert(!self.finished());
+            self.remaining = 1;
+            for _ in 0..6 {
+                for e in ~self.foes {
+                    if e.objective {
+                        e.hp = 0;
+                    }
+                }
+                if self.finished() {
+                    break;
+                }
+            }
+            assert(self.finished());
+            self.clear();
+            let award = if self.b.mission == 9 { 25 } else { 5 };
+            assert(self.pilots[0].h.earned == prev + award + if self.b.reward == 14 { 25 } else { 0 });
+        }
+        if room == 29 {
+            assert(self.b.phase == VICTORY);
+            return;
+        }
+        let reward = self.b.gates[1];
+        for i in 0..self.pilots.len() {
+            let p = ~self.pilots[i];
+            if p.h.menu != 0 {
+                p.input.value = if p.h.menu == MARKET + 1 {
+                    4 << 10
+                } else {
+                    (1 + p.h.offers.iter().position(|@v| v >= 0).unwrap() as i64) << 10
+                };
+                self.choose(i);
+            }
+            let p = ~self.pilots[i];
+            p.h.x = 800;
+            p.h.y = 100;
+            p.input.value = CONFIRM | USE;
+        }
+        self.gates();
+        assert(self.b.reward == reward && self.b.room == room + 1);
+    }
+    update interactions() {
+        self.budget = 160;
+        let pos = self.pilots[0].pos();
+        for p in ~self.pilots {
+            p.h.hp = 9000;
+        }
+        self.loot.push(pos);
+        self.cleanup();
+        self.cleanup();
+        for p in @self.pilots {
+            assert(p.h.hp == 9100);
+        }
+        let p = ~self.pilots[0];
+        p.h.hp = 10000;
+        p.h.cards = Default::default();
+        p.h.install(MIRROR_SALVO);
+        p.offer(KIT);
+        assert(p.h.offers == [0, -1, -1]);
+        p.input.value = 1 << 10;
+        self.choose(0);
+        self.pilots[0].offer(PROMOTE);
+        self.choose(0);
+        assert(self.pilots[0].h.level(0) == 18 && self.pilots[0].h.stat(0, 25, 10) == 45);
+        self.bolts.clear();
+        self.foes.clear();
+        self.peaks.clear();
+        self.spawn(CAPITAL, Pos(800, 500), true, None);
+        self.pilots[0].h.cards = Default::default();
+        self.pilots[0].h.craft = 2;
+        self.launch(0, ATTACK, Pos(800, 416), 16384, 22, 23, 27, 65, 60, false);
+        let before = self.foes[0].hp;
+        for _ in 0..10 {
+            self.firearms();
+        }
+        assert(self.foes[0].hp == before - 6500);
+        self.pilots[0].h.install(FUSE_SHOT);
+        self.pilots[0].h.install(COOK_OFF);
+        self.plant(0, 0, 8000);
+        self.burn(0, 0, 3);
+        self.detonate(0, 0, 0);
+        assert(self.foes[0].hp == before - 22000 && self.foes[0].marks[0].burn == 0);
+        self.pilots[0].h.cards = Default::default();
+        // An ordinary repeater round must reach the stern gun through
+        // the outer contour. Once disabled the same shot hits the hull.
+        self.pilots[0].h.craft = 1;
+        self.enter(9, 0);
+        let gun = self.foes[1].pos;
+        let base = self.foes[0].hp;
+        for disabled in [false, true] {
+            if disabled {
+                self.foes[1].hp = 0;
+            }
+            self.launch(0, ATTACK, Pos(gun.0, 610), 49152, 20, 16, 5, 10, 0, false);
+            for _ in 0..14 {
+                self.firearms();
+            }
+            assert(self.foes[1].hp < self.foes[1].max);
+            assert((self.foes[0].hp < base) == disabled);
+        }
+        self.pilots[0].h.craft = 0;
+        self.enter(0, 0);
+    }
+    update scenario() -> HostResult<()> {
+        if self.t == 0 {
+            proofs();
+            self.rules();
+        }
+        if self.t == 1 {
+            self.interactions();
+        }
+        if self.t == 2 {
+            detour(117);
+        }
+        if self.t == 3 {
+            detour(118);
+        }
+        if (4..=6).contains(@self.t) {
+            flight_inputs(self.t - 4);
+        }
+        if self.t == 7 {
+            rejoin_vote();
+            cover();
+            for face in [0, 16384, 49152] {
+                let mut e = Foe { face, course: 24576, ..Default::default() };
+                for kind in [AA, BATTERY, CAPITAL, PLANT, WORKS, HANGAR_PAD, RADAR, REACTOR] {
+                    e.kind = kind;
+                    let (base, yaw) = e.pose();
+                    assert(base == 0);
+                    assert(yaw == if matches(kind, AA | BATTERY | CAPITAL) { face } else { 0 });
+                }
+                for kind in [BOAT, FREIGHT] {
+                    e.kind = kind;
+                    let (hull, yaw) = e.pose();
+                    assert(hull == e.course && hull + yaw == face);
+                }
+            }
+        }
+        if (10..139).contains(@self.t) && self.t != 90 {
+            survey(self.t - 10 - i32::from(self.t > 90));
+        }
+        if self.t >= 870 {
+            if self.t == 870 {
+                self.b.room = 0;
+                for p in ~self.pilots {
+                    p.h.cards = Default::default();
+                    p.h.earned = 0;
+                    p.h.hp = p.h.max;
+                    p.h.offline = 0;
+                }
+                self.enter(0, 0);
+            }
+            self.route_check();
+            self.t += 1;
+            return self.publish();
+        }
+        if self.t % 90 == 0 {
+            let n = self.t / 90;
+            self.b.room = n * 3;
+            self.difficulty = 100;
+            self.enter(n, 3);
+            for (i, p) in self.pilots.iter_mut().enumerate() {
+                p.h.hp = p.h.max;
+                p.h.craft = (i as i32 + n) % 3;
+                for k in 0..15 {
+                    p.h.install((n as usize + i) % 9 * 15 + k);
+                }
+            }
+        }
+        for (i, p) in self.pilots.iter_mut().enumerate() {
+            let e = self.foes.iter().find(|e| e.hp > 0);
+            p.input.x = e.map_or(800, |e| e.pos.0 as i64);
+            p.input.y = e.map_or(200, |e| e.pos.1 as i64);
+            p.input.value = CONFIRM
+                | 4
+                | if self.t % 90 == 0 {
+                    CAST
+                } else if self.t % 24 < 20 {
+                    SHOOT
+                } else {
+                    0
+                };
+            if self.t % 70 == i as i32 {
+                p.input.value |= ROLL;
+            }
+        }
+        self.advance();
+        self.publish()
+    }
+}
