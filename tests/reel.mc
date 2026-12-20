@@ -68,12 +68,24 @@ extend Deck {
             }
             aim = (400, 560);
         } else if self.stage == "duel" {
-            if h.y > 805 {
+            // Practice with the starter railgun, no perks or extra health.
+            // Dodge incoming rounds on the longer regional fights.
+            let (leg, row, danger) = match self.map.region {
+                1 => (45, 900, 64),
+                2 => (35, 710, 42),
+                3 => (55, 900, 42),
+                _ => (45, 805, 0),
+            };
+            if h.y > row {
                 keys |= 4;
             }
-            let sweep = t % 180;
-            keys |= if sweep < 45 || sweep >= 135 { 2 } else { 1 };
-            if t % 180 == 8 {
+            let sweep = t % (4 * leg);
+            keys |= if sweep < leg || sweep >= 3 * leg { 2 } else { 1 };
+            if (danger == 0 && sweep == 8)
+                || (danger > 0 && h.dash == 0 && self.objects.iter().any(|v| {
+                    v.kind == 19 && (h.x - v.x).pow(2) + (h.y - v.y).pow(2) < danger * danger
+                }))
+            {
                 keys |= ROLL;
             }
             if h.charge < 20 {
@@ -82,7 +94,7 @@ extend Deck {
             if h.special == 0 && h.charge == 0 {
                 keys |= CAST;
             }
-            aim.0 = h.x.clamp(675, 925);
+            aim.0 = if danger == 0 { h.x.clamp(675, 925) } else { h.x.clamp(528, 1072) };
         } else {
             let is_rail = h.craft == 0;
             if let Some(e) =

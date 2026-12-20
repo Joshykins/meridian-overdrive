@@ -180,9 +180,9 @@ extend Deck {
                 // Heights follow the deck profile in normalized arena points.
                 let deck = [
                     [175., 138., 138., 175.],
-                    [214., 108., 108., 68.],
+                    [214., 108., 108., 176.],
                     [84., 84., 84., 84.],
-                    [88., 88., 88., 88.],
+                    [118., 118., 162., 162.],
                 ][self.map.region as usize][(v.id - 1).clamp(0, 3) as usize];
                 plane + clearance + 50. + unit * deck
             } else if v.kind == 11 {

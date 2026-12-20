@@ -253,10 +253,17 @@ fn rejoin_vote() {
 }
 fn proofs() {
     for n in 0..4 {
-        let ship = Foe { kind: CAPITAL, pos: Pos(800, 385), r: BEAM[n], ..Default::default() };
-        for x in [800 - HALF_LENGTH, 800, 800 + HALF_LENGTH] {
+        let ship = Foe { kind: CAPITAL, hull: n as i32, pos: Pos(800, 385), r: BEAM[n], ..Default::default() };
+        if n == 1 {
+            assert(ship.touches(Pos(420, 200), 0) && ship.touches(Pos(420, 570), 0));
+            assert(!ship.touches(Pos(350, 385), 0));
+        }
+        if n == 2 {
+            assert(!ship.touches(Pos(1190, 480), 8));
+        }
+        for x in [if n == 1 { 400 } else { 800 - HALF_LENGTH }, 800, 800 + HALF_LENGTH] {
             assert(ship.touches(Pos(x, 385), 0));
-            assert(!ship.touches(Pos(x, 396 + ship.r), 10));
+            assert(!ship.touches(Pos(x, if n == 1 { 650 } else { 396 + ship.r }), 10));
         }
         assert(!ship.touches(Pos(813 + HALF_LENGTH, 385), 12));
         for [x, y] in GUN_PORTS[n] {

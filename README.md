@@ -91,6 +91,11 @@ After building, run `tests/record.sh` from this checkout. It applies [a scripted
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
 | duel | 780 | Shrike breaks two batteries, defeats Dominion and earns a Verdict offer |
+| resolute | 912 | Check the bow gun and swept engine housings in Mesa, then clear the fight |
+| eclipse | 1062 | Dodge the Glacier salvos and destroy the tapered flagship |
+| crownfall | 1230 | Fly through the final barrage and reach victory in Caldera |
+
+For the last three stages, the practice pilot uses an unmodified Shrike. It dashes when a hostile round comes within a set distance. Use `MERIDIAN_UI_STRIDE=6` and `ffmpeg -framerate 5` for a quick review of each fight. Every simulation step still runs.
 
 From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
 

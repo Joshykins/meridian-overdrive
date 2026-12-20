@@ -40,6 +40,7 @@ struct Foe [default] {
     r: i32,
     face: i32,
     course: i32,
+    hull: i32,
     cd: i32,
     alarm: i32,
     aim: Pos,
@@ -74,13 +75,25 @@ extend Foe {
         x * d.0 + y * d.1 >= 0 && (x * d.1 - y * d.0).abs() <= (self.r + r) * 1024
     }
     query touches(pos: Pos, radius: i32) -> bool {
-        // Test against the flagship keel, including the bow and stern.
-        let x = if self.kind == CAPITAL {
-            pos.0.clamp(self.pos.0 - HALF_LENGTH + self.r, self.pos.0 + HALF_LENGTH - self.r)
-        } else {
-            self.pos.0
-        };
-        pos.near(Pos(x, self.pos.1), self.r + radius)
+        if self.kind != CAPITAL {
+            return pos.near(self.pos, self.r + radius);
+        }
+        let x = pos.0 - self.pos.0;
+        let y = (pos.1 - self.pos.1).abs();
+        if self.hull == 1 {
+            // Resolute's swept engine nacelles flank a recessed stern.
+            if Pos(x, y).near(Pos(x.clamp(-438, -252), 176), 70 + radius) {
+                return true;
+            }
+            return Pos(x, y).near(Pos(x.clamp(-330, 374), 0), 82 + radius);
+        }
+        if self.hull == 2 && x > 0 {
+            // The Glacier bow tapers to a point.
+            return x <= HALF_LENGTH + radius
+                && y <= (self.r - x / 4).max(16) + radius;
+        }
+        let along = x.clamp(-HALF_LENGTH + self.r, HALF_LENGTH - self.r);
+        Pos(x, y).near(Pos(along, 0), self.r + radius)
     }
 }
 struct Round [copy] {
@@ -113,6 +126,7 @@ extend Sortie {
         self.foes.push(Foe {
             pos,
             home: pos,
+            hull: self.b.region,
             kind,
             hp: max,
             max,
@@ -326,7 +340,10 @@ extend Sortie {
             if coast[n / 10].as_bytes()[n % 10] == 46 || used.iter().any(|p| p.near(q, 91)) {
                 continue;
             }
-            if self.b.mission == 9 && (275..1325).contains(@q.0) {
+            // Leave room around the silhouette and break up the outer rows.
+            if self.b.mission == 9
+                && (self.b.region == 3 || (275..1325).contains(@q.0) || roll < 60 || q.1 <= 400)
+            {
                 continue;
             }
             if self.foes.iter().any(|e| e.r >= 90 && e.pos.near(q, 165)) {
