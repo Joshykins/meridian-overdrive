@@ -53,6 +53,8 @@ If you move a sector, resurvey the highest terrain sample across the full arena 
 
 [Operations](bundles/overdrive/scripts/operation.mc) separates hull heading from relative turret yaw in `Foe.pose`. Flak platforms and capital batteries stay anchored while articulated mounts track their firing solution. For a visual check, compare frames 64 and 161 of the perimeter recording. The base edges stay parallel to the street while the barrels swing west.
 
+Each flagship spans 912 arena points. Tune its collision width and weapon pivots with `BEAM` and `GUN_PORTS` in the shared protocol. Match the deck heights in [airspace](bundles/overdrive/scripts/airspace.mc) when moving a gun. Each segmented ring shows the health of one weapon, with a bearing mark that turns red as it prepares to fire. An ordinary shot aimed through the hull at a live deck gun hits the gun first. Destroyed weapons stop firing and leave scorch marks.
+
 ### Try a visual campaign
 
 [Cloudbreak](playable/cloudbreak.mcbndl) uses the same gameplay and view modules. Its [visual document](bundles/cloudbreak/overrides/mode.ron) supplies a patrol, a choice of guardians, custom HUD buttons and a permanent reward. Open this package in the editor to change the campaign. The [project](bundles/cloudbreak) depends on Overdrive. Its two overrides add the campaign and change three localized strings. `./build.sh` builds both games. Use `./scripts/build-cloudbreak.sh` to build just Cloudbreak.
@@ -88,7 +90,7 @@ After building, run `tests/record.sh` from this checkout. It applies [a scripted
 | siege | 555 | Shrike attacks both banks, chooses a Verdict boon, opens the collection and follows the weapon mod gate |
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
-| duel | 795 | Shrike fights Dominion in Reef |
+| duel | 780 | Shrike breaks two batteries, defeats Dominion and earns a Verdict offer |
 
 From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
 

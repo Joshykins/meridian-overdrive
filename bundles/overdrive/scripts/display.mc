@@ -12,6 +12,9 @@ extend Sortie {
         }
         for (j, e) in self.foes.iter().enumerate() {
             if e.hp <= 0 {
+                if e.kind == BATTERY {
+                    out.push(e.pos.glyph(35, e.r, 0));
+                }
                 continue;
             }
             let mut v = e.pos.glyph(e.kind, e.r, if e.flash > 0 { 0xffda61 } else { 0xff6854 });
@@ -23,6 +26,9 @@ extend Sortie {
                 | i32::from(e.objective) << 8
                 | i32::from(self.shielded(j)) << 9
                 | i32::from(e.exposed > 0) << 10;
+            if e.kind == BATTERY {
+                v.aux |= e.cd.clamp(0, 255) << 16;
+            }
             for m in @e.marks {
                 v.aux |= i32::from(m.tag > 0) << 11
                     | i32::from(m.burn > 0) << 12

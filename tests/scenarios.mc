@@ -252,12 +252,21 @@ fn rejoin_vote() {
     assert(s.b.room == 1 && s.pilots[0].h.earned == 30 && s.pilots[1].h.earned == 30);
 }
 fn proofs() {
-    let ship = Foe { kind: CAPITAL, pos: Pos(800, 385), r: 76, ..Default::default() };
-    for x in [578, 800, 1022] {
-        assert(ship.touches(Pos(x, 385), 0));
-        assert(!ship.touches(Pos(x, 480), 10));
+    for n in 0..4 {
+        let ship = Foe { kind: CAPITAL, pos: Pos(800, 385), r: BEAM[n], ..Default::default() };
+        for x in [800 - HALF_LENGTH, 800, 800 + HALF_LENGTH] {
+            assert(ship.touches(Pos(x, 385), 0));
+            assert(!ship.touches(Pos(x, 396 + ship.r), 10));
+        }
+        assert(!ship.touches(Pos(813 + HALF_LENGTH, 385), 12));
+        for [x, y] in GUN_PORTS[n] {
+            let g = Foe { kind: BATTERY, pos: Pos(800 + x, 385 + y), r: 42, ..Default::default() };
+            assert(ship.touches(g.pos, g.r + 12));
+            let p = Pos(g.pos.0, 805);
+            assert(g.in_line(p, 49152, 4) && !g.in_line(p, 16384, 4));
+            assert(!g.in_line(Pos(p.0 + 64, p.1), 49152, 4));
+        }
     }
-    assert(!ship.touches(Pos(1040, 385), 12));
     let mut c = Career::default();
     assert(c.buy(2) && !c.buy(2) && !c.buy(1));
     c.salvage = 119;
@@ -486,6 +495,23 @@ extend Sortie {
         self.detonate(0, 0, 0);
         assert(self.foes[0].hp == before - 22000 && self.foes[0].marks[0].burn == 0);
         self.pilots[0].h.cards = Default::default();
+        // An ordinary repeater round must reach the stern gun through
+        // the outer contour. Once disabled the same shot hits the hull.
+        self.pilots[0].h.craft = 1;
+        self.enter(9, 0);
+        let gun = self.foes[1].pos;
+        let base = self.foes[0].hp;
+        for disabled in [false, true] {
+            if disabled {
+                self.foes[1].hp = 0;
+            }
+            self.launch(0, ATTACK, Pos(gun.0, 610), 49152, 20, 16, 5, 10, 0, false);
+            for _ in 0..14 {
+                self.firearms();
+            }
+            assert(self.foes[1].hp < self.foes[1].max);
+            assert((self.foes[0].hp < base) == disabled);
+        }
         self.pilots[0].h.craft = 0;
         self.enter(0, 0);
     }

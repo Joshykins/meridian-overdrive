@@ -65,10 +65,18 @@ extend Foe {
             _ => (self.face, 0),
         }
     }
+    // At the outline a direct shot can already touch the hull. Give a gun
+    // along that ray priority so ordinary repeaters can target deck weapons.
+    query in_line(p: Pos, a: i32, r: i32) -> bool {
+        let d = Pos(0, 0).go(a, 1024);
+        let x = self.pos.0 - p.0;
+        let y = self.pos.1 - p.1;
+        x * d.0 + y * d.1 >= 0 && (x * d.1 - y * d.0).abs() <= (self.r + r) * 1024
+    }
     query touches(pos: Pos, radius: i32) -> bool {
         // Test against the flagship keel, including the bow and stern.
         let x = if self.kind == CAPITAL {
-            pos.0.clamp(self.pos.0 - 146, self.pos.0 + 146)
+            pos.0.clamp(self.pos.0 - HALF_LENGTH + self.r, self.pos.0 + HALF_LENGTH - self.r)
         } else {
             self.pos.0
         };
@@ -92,12 +100,13 @@ extend Sortie {
             + 55 * (self.pilots.len() as i32 - 1);
         let max = HEALTH[kind as usize] * scale * self.difficulty / 100;
         let r = match kind {
-            CAPITAL => 76,
+            CAPITAL => BEAM[self.b.region as usize],
+            BATTERY => 42,
             GIANT => 54,
             WORKS | HANGAR_PAD => 90,
             PLANT | REACTOR => 54,
             BOAT => 47,
-            RADAR | AA | BATTERY => 34,
+            RADAR | AA => 34,
             _ => 22,
         };
         let cd = 35 + roll(~self.seed, 65);
@@ -166,8 +175,8 @@ extend Sortie {
         }
         if mission == 9 {
             self.spawn(CAPITAL, Pos(800, 385), true, None);
-            for j in 0..4 {
-                self.spawn(BATTERY, Pos(635 + 110 * j, 454), false, None);
+            for [x, y] in GUN_PORTS[self.b.region as usize] {
+                self.spawn(BATTERY, Pos(800 + x, 385 + y), false, None);
             }
             return;
         }
@@ -317,7 +326,7 @@ extend Sortie {
             if coast[n / 10].as_bytes()[n % 10] == 46 || used.iter().any(|p| p.near(q, 91)) {
                 continue;
             }
-            if self.b.mission == 9 && (400..1200).contains(@q.0) {
+            if self.b.mission == 9 && (275..1325).contains(@q.0) {
                 continue;
             }
             if self.foes.iter().any(|e| e.r >= 90 && e.pos.near(q, 165)) {

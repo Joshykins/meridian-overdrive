@@ -89,6 +89,16 @@ const MISSIONS: [literal; 10] = [
     "Flagship",
 ];
 const REGIONS: [literal; 4] = ["Reef", "Mesa", "Glacier", "Caldera"];
+// Capital silhouettes are normalized to a common length. Offsets follow
+// the rifle houses and flank pivots on each faction's own ship.
+const HALF_LENGTH: i32 = 456;
+const BEAM: [i32; 4] = [112, 124, 130, 84];
+const GUN_PORTS: [[[i32; 2]; 4]; 4] = [
+    [[-252, -10], [98, -111], [98, 98], [300, -10]],
+    [[-378, -14], [30, -134], [30, 126], [320, -4]],
+    [[-133, -128], [-133, 120], [152, -101], [152, 93]],
+    [[-146, -134], [-146, 126], [150, -111], [150, 103]],
+];
 const BOSSES: [literal; 4] = ["Dominion", "Resolute", "Eclipse", "Crownfall"];
 const REWARDS: [literal; 20] = [
     "Testudo",

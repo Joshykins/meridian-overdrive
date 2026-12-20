@@ -460,6 +460,13 @@ extend Sortie {
                     if e.hp <= 0 || b.mask & (1 << j) != 0 || !e.touches(b.pos, b.r) {
                         continue;
                     }
+                    if e.kind == CAPITAL && b.pierce == 0 && b.speed > 0
+                        && self.foes.iter().any(|g| {
+                            g.kind == BATTERY && g.hp > 0 && g.in_line(b.pos, b.a, b.r)
+                        })
+                    {
+                        continue;
+                    }
                     self.hit(~b, j);
                     if b.pierce == 0 {
                         b.life = 0;

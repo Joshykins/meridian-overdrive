@@ -108,7 +108,7 @@ extend Deck {
             // real flight trails, shells and death events to the battle renderer.
             let lift = |height: f32| q.extend(plane).lerp(cam.eye(), (height / cam.distance).min(0.55));
             if matches(v.kind, 19 | 20 | 22) {
-                let pos = lift(clearance + 66.);
+                let pos = lift(clearance + if self.map.mission == 9 { 162. } else { 66. });
                 let a = v.angle as f32 * angles::TAU / 65536.;
                 let head = v.kind == 19;
                 let tail = if head { 4. } else { 15. };
@@ -159,6 +159,8 @@ extend Deck {
                 "aster_t1_air_scout".into()
             } else if v.kind == 11 {
                 FLAGS[self.map.region as usize].into()
+            } else if v.kind == 12 {
+                format("{}_t2_point_defense", ["aster", "aster", "regency", "edict"][self.map.region as usize])
             } else {
                 format(
                     "{}_{}",
@@ -173,7 +175,19 @@ extend Deck {
                 continue;
             };
             let air = pilot || drone || matches(v.kind, 6 | 9..=12);
-            let height = if air {
+            let height = if v.kind == 12 {
+                // Sink the pedestals into the rifle houses and casemates.
+                // Heights follow the deck profile in normalized arena points.
+                let deck = [
+                    [175., 138., 138., 175.],
+                    [214., 108., 108., 68.],
+                    [84., 84., 84., 84.],
+                    [88., 88., 88., 88.],
+                ][self.map.region as usize][(v.id - 1).clamp(0, 3) as usize];
+                plane + clearance + 50. + unit * deck
+            } else if v.kind == 11 {
+                plane + clearance + 50.
+            } else if air {
                 plane + clearance + if pilot { 84. + (time * 3.).sin() * 2. } else { 64. }
             } else {
                 call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water)
@@ -192,9 +206,10 @@ extend Deck {
                 }
                 + v.id as u32;
             // Project map metres back to the hit silhouette at flying height.
-            // Capitals have an elongated hull with batteries along its near edge.
+            // The simulation and renderer share the bow-to-stern span.
             let radius = match v.kind {
-                11 => 222.,
+                11 => HALF_LENGTH as f32,
+                12 => 34.,
                 17 => 27.,
                 18 => 15.,
                 5..=7 | 9 => 30.,
@@ -256,14 +271,45 @@ extend Deck {
             let col = rgb(v.tint, 0.98);
             let dir = Vec2::from_angle(v.angle as f32 * angles::TAU / 65536.);
             match v.kind {
-                0..=13 => {
+                12 | 35 => {
+                    let hot = v.kind == 12 && v.aux >> 16 <= 18;
+                    let tint = if hot { RED } else { GOLD };
+                    let a = v.turret as f32 * angles::TAU / 65536.;
+                    let bore = Vec2::from_angle(a);
+                    if v.kind == 35 {
+                        // Burned-out ports remain readable after a section kill.
+                        ui.dot(q, r * 0.75, rgb(DARK, 0.54));
+                        for k in 0..5 {
+                            let t = k as f32 * 2.4;
+                            let p = q + Vec2::from_angle(t) * (k as f32 * r * 0.13);
+                            ui.dot(p, r * 0.13, rgb(0xff641e, 0.5 + 0.28 * (t + ui.time * 5.).sin()));
+                        }
+                        continue;
+                    }
+                    let life = (v.aux & 255) as f32 * 0.01;
+                    if hot {
+                        ui.dot(q, r, rgb(tint, 0.26 + 0.12 * (ui.time * 17.).sin()));
+                    }
+                    for j in 0..4 {
+                        let start = j as f32 * angles::FRAC_PI_2 - 1.47;
+                        let left = (life * 4. - j as f32).clamp(0., 1.);
+                        ui.arc(q, r, start, start + 1.37, 4.5, rgb(DARK, 0.76));
+                        if left > 0. {
+                            ui.arc(q, r, start, start + 1.37 * left, 2., rgb(tint, 0.93));
+                        }
+                    }
+                    ui.arc(q, r + 4., a - 0.43, a + 0.43, 3., rgb(tint, 1.));
+                    ui.dot(q + bore * (r + 4.), 2.2, rgb(WHITE, 1.));
+                    continue;
+                }
+                0..=11 | 13 => {
                     if v.kind == 11 {
                         continue;
                     }
                     let label = if v.aux & 256 != 0 { GOLD } else { WHITE };
                     let text = TAGS[v.kind as usize];
                     let target = v.aux & 256 != 0;
-                    if target || matches(v.kind, 0..=5 | 12) {
+                    if target || matches(v.kind, 0..=5) {
                         let a = if target {
                             q.clamp(Vec2::new(64., 126. + r), size - Vec2::new(64., 81.))
                         } else {
@@ -461,12 +507,21 @@ extend Deck {
         let center = (size.x - 2. * w - 66.).min(560.);
         if let Some(core) = self.objects.iter().find(|v| v.kind == 11) {
             let life = core.aux & 255;
-            ui.fill_cut(Rect::new(cx - center * 0.5, 12., center, 65.), 10., rgb(DARK, 0.94));
+            let panel = Rect::new(cx - center * 0.5, 12., center, 65.);
+            ui.fill_cut(panel, 10., rgb(DARK, 0.94));
+            let live = self.objects.iter().filter(|v| v.kind == 12).count();
+            for side in [-1., 1.] {
+                for k in 0..2 {
+                    let x = cx + side * (center * 0.5 - 25. - 18. * k as f32);
+                    let active = live > k + if side > 0. { 2 } else { 0 };
+                    ui.diamond(Vec2::new(x, 32.), 5., rgb(if active { GOLD } else { 0x483142 }, 1.));
+                }
+            }
             ui.label_fit(
                 cx,
                 32.,
-                center - 25.,
-                pen::OVERLINE,
+                (center - 115.).max(60.),
+                pen::OVERLINE.tone(GOLD),
                 @format(
                     "{}   /   PHASE {}      {}%",
                     BOSSES[b.region as usize],
