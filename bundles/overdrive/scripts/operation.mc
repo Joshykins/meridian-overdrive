@@ -39,6 +39,7 @@ struct Foe [default] {
     max: i32,
     r: i32,
     face: i32,
+    course: i32,
     cd: i32,
     alarm: i32,
     aim: Pos,
@@ -54,6 +55,16 @@ struct Foe [default] {
     flash: i32,
 }
 extend Foe {
+    // World bearings in arena turns. Only the mount follows the firing
+    // solution. Its yaw is relative to the fixed foundation or moving hull.
+    query pose() -> (i32, i32) {
+        match self.kind {
+            AA | BATTERY | CAPITAL => (0, self.face),
+            PLANT | WORKS | HANGAR_PAD | RADAR | REACTOR => (0, 0),
+            FREIGHT | BOAT => (self.course, self.face - self.course),
+            _ => (self.face, 0),
+        }
+    }
     query touches(pos: Pos, radius: i32) -> bool {
         // Test against the flagship keel, including the bow and stern.
         let x = if self.kind == CAPITAL {
@@ -371,7 +382,9 @@ extend Sortie {
                         ally.hp = (ally.hp + 20).min(ally.max);
                         self.link(pos, dest, 0x73ffb0);
                     } else {
-                        self.foes[j].pos = self.skirt(pos, pos.go(pos.aim(dest), 4), 14);
+                        let dir = pos.aim(dest);
+                        self.foes[j].face = dir;
+                        self.foes[j].pos = self.skirt(pos, pos.go(dir, 4), 14);
                     }
                 }
                 continue;
@@ -414,11 +427,16 @@ extend Sortie {
                 let q = if kind == BOAT {
                     // Anchor each patrol to a different reach of the channel.
                     let d = Angle((age * 115 + j as i32 * 21117) as u16);
+                    // Follow the tangent without jitter from rounded positions.
+                    e.course = Pos(0, 0).aim(Pos(d.cos().0 as i32 * 56, -d.sin().0 as i32 * 48));
                     Pos(
                         e.home.0 + (d.sin().0 * 56 / 65536) as i32,
                         e.home.1 + (d.cos().0 * 48 / 65536) as i32,
                     )
                 } else {
+                    if kind == FREIGHT {
+                        e.course = dir;
+                    }
                     pos.go(dir, speed)
                 };
                 self.foes[j].pos = self.skirt(pos, q, if kind == FREIGHT { 30 } else { 14 });

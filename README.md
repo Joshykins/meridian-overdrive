@@ -49,6 +49,10 @@ The editable [scripts](bundles/overdrive/scripts) own both guests. The [catalog]
 
 The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The seed selects a faction, linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes. The [ridge models](bundles/overdrive/scripts/district.mc) use the engine’s cliff faces and boulders. Every peak uses a radius of 58 for shot collision, with 14 more points of aircraft clearance. Peaks remain in place through the portal vote. The [boundary overlay](bundles/overdrive/scripts/perimeter.mc) uses the same bounds and radii as the simulation.
 
+If you move a sector, resurvey the highest terrain sample across the full arena and adjust the matching `clearance` in [airspace](bundles/overdrive/scripts/airspace.mc). The same offset lifts aircraft, projectiles and airborne explosions along the camera ray. The ground stays at its surveyed elevation.
+
+[Operations](bundles/overdrive/scripts/operation.mc) separates hull heading from relative turret yaw in `Foe.pose`. Flak platforms and capital batteries stay anchored while articulated mounts track their firing solution. For a visual check, compare frames 64 and 161 of the perimeter recording. The base edges stay parallel to the street while the barrels swing west.
+
 ### Try a visual campaign
 
 [Cloudbreak](playable/cloudbreak.mcbndl) uses the same gameplay and view modules. Its [visual document](bundles/cloudbreak/overrides/mode.ron) supplies a patrol, a choice of guardians, custom HUD buttons and a permanent reward. Open this package in the editor to change the campaign. The [project](bundles/cloudbreak) depends on Overdrive. Its two overrides add the campaign and change three localized strings. `./build.sh` builds both games. Use `./scripts/build-cloudbreak.sh` to build just Cloudbreak.

@@ -509,6 +509,20 @@ extend Sortie {
         if self.t == 7 {
             rejoin_vote();
             cover();
+            for face in [0, 16384, 49152] {
+                let mut e = Foe { face, course: 24576, ..Default::default() };
+                for kind in [AA, BATTERY, CAPITAL, PLANT, WORKS, HANGAR_PAD, RADAR, REACTOR] {
+                    e.kind = kind;
+                    let (base, yaw) = e.pose();
+                    assert(base == 0);
+                    assert(yaw == if matches(kind, AA | BATTERY | CAPITAL) { face } else { 0 });
+                }
+                for kind in [BOAT, FREIGHT] {
+                    e.kind = kind;
+                    let (hull, yaw) = e.pose();
+                    assert(hull == e.course && hull + yaw == face);
+                }
+            }
         }
         if (10..139).contains(@self.t) && self.t != 90 {
             survey(self.t - 10 - i32::from(self.t > 90));

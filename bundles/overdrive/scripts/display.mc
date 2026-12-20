@@ -15,7 +15,9 @@ extend Sortie {
                 continue;
             }
             let mut v = e.pos.glyph(e.kind, e.r, if e.flash > 0 { 0xffda61 } else { 0xff6854 });
-            v.angle = e.face;
+            let (hull, turret) = e.pose();
+            v.angle = hull;
+            v.turret = turret;
             v.id = j as i32;
             v.aux = (100 * e.hp / e.max).max(1)
                 | i32::from(e.objective) << 8

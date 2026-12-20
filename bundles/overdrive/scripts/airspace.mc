@@ -53,6 +53,10 @@ extend Deck {
         let [x, y] = COORDS[coast];
         let unit = if coast >= 6 { 0.25 } else { 0.4 };
         let plane = water + if coast == 1 { 20. } else { 4. };
+        // One flight plane per Skyline sector. Round up from the highest
+        // sample across the extended arena (including the western escarpment).
+        // Keep the extra altitude on the projection ray so aim stays aligned.
+        let clearance = [184., 0., 80., 80., 88., 96., 0., 0.][coast];
         let origin = Vec2::new(x as f32, y as f32)
             .min(size - size.min(Vec2::splat(440.)))
             .max(size.min(Vec2::splat(520.)) * 0.7);
@@ -104,7 +108,7 @@ extend Deck {
             // real flight trails, shells and death events to the battle renderer.
             let lift = |height: f32| q.extend(plane).lerp(cam.eye(), (height / cam.distance).min(0.55));
             if matches(v.kind, 19 | 20 | 22) {
-                let pos = lift(66.);
+                let pos = lift(clearance + 66.);
                 let a = v.angle as f32 * angles::TAU / 65536.;
                 let head = v.kind == 19;
                 let tail = if head { 4. } else { 15. };
@@ -129,7 +133,7 @@ extend Deck {
                 );
                 if let Some(bp) = book.unit_by_key(@key) {
                     let air = matches(v.aux, 6 | 9..=12);
-                    let pos = lift(if air { 54. } else { 4. });
+                    let pos = lift(if air { clearance + 54. } else { 4. });
                     frame.events.push(SimEvent::UnitDied {
                         pos: math::FxVec3::new(
                             math::Fx::from_f32(pos.x),
@@ -170,12 +174,13 @@ extend Deck {
             };
             let air = pilot || drone || matches(v.kind, 6 | 9..=12);
             let height = if air {
-                plane + if pilot { 84. + (time * 3.).sin() * 2. } else { 64. }
+                plane + clearance + if pilot { 84. + (time * 3.).sin() * 2. } else { 64. }
             } else {
                 call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water)
             };
             let pos = if air { lift(height - plane) } else { q.extend(height) };
-            let heading = if v.kind == 11 { 0. } else { -(v.angle as f32) * angles::TAU / 65536. };
+            let heading = -(v.angle as f32) * angles::TAU / 65536.;
+            let turret_yaw = -(v.turret as f32) * angles::TAU / 65536.;
             let bank = if pilot { self.pilots[v.id as usize].bank as f32 / 1000. } else { 0. };
             let id = 0x0e000000
                 + if pilot {
@@ -206,6 +211,8 @@ extend Deck {
                     prev_pos: pos.to_array(),
                     heading,
                     prev_heading: heading,
+                    turret_yaw,
+                    prev_turret_yaw: turret_yaw,
                     bank: [bank, bank],
                     radius: bp.radius.to_f32(),
                     health: if pilot { 1. } else { (v.aux & 255) as f32 / 100. },

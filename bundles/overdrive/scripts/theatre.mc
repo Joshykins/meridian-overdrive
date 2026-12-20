@@ -250,6 +250,7 @@ record Glyph {
     y: i32,
     r: i32,
     angle: i32,
+    turret: i32,
     tint: u32,
     aux: i32,
     id: i32,
