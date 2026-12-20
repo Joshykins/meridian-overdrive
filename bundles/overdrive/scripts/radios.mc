@@ -61,7 +61,7 @@ extend Deck {
     }
     update command(ui: @Ui) -> Command {
         let q = if self.stage == "flight" {
-            Vec2::new(720., 880.)
+            Vec2::new(1080., 280.)
         } else {
             (ui.cursor - ui.size * 0.5) / self.zoom + self.focus
         };

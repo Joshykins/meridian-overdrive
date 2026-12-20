@@ -435,7 +435,7 @@ extend Sortie {
                 }
                 for j in 0..self.foes.len() {
                     let e = @self.foes[j];
-                    if e.hp <= 0 || b.mask & (1 << j) != 0 || !e.pos.near(b.pos, b.r + e.r) {
+                    if e.hp <= 0 || b.mask & (1 << j) != 0 || !e.touches(b.pos, b.r) {
                         continue;
                     }
                     self.hit(~b, j);

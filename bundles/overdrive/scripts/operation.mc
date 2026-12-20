@@ -52,6 +52,17 @@ struct Foe [default] {
     dash: [i32; 4],
     flash: i32,
 }
+extend Foe {
+    query touches(pos: Pos, radius: i32) -> bool {
+        // Test against the flagship keel, including the bow and stern.
+        let x = if self.kind == CAPITAL {
+            pos.0.clamp(self.pos.0 - 146, self.pos.0 + 146)
+        } else {
+            self.pos.0
+        };
+        pos.near(Pos(x, self.pos.1), self.r + radius)
+    }
+}
 struct Round [copy] {
     pos: Pos,
     a: i32,

@@ -104,6 +104,15 @@ extend Deck {
             let heading = if v.kind == 11 { 0. } else { -(v.angle as f32) * angles::TAU / 65536. };
             let bank = if pilot { self.pilots[v.id as usize].bank as f32 / 1000. } else { 0. };
             let id = 0x0e000000 + if pilot { 100 } else { 0 } + v.id as u32;
+            // Project map metres back to the hit silhouette at flying height.
+            // Capitals have an elongated hull with batteries along its near edge.
+            let radius = match v.kind {
+                11 => 222.,
+                17 => 20.,
+                _ => v.r as f32,
+            };
+            let scale = (radius * unit * (1. - (height - water - 3.) / cam.distance))
+                / bp.radius.to_f32().max(0.1);
             frame.units.push(UnitInstance {
                 unit_id: id,
                 blueprint: bp.id.0 as u32,
@@ -117,7 +126,7 @@ extend Deck {
                 health: 1.,
                 build: 1.,
                 ..Default::default()
-            });
+            }.with_scale(scale));
         }
         call::<()>(Request::Relief(edits));
         canvas::submit(Submission { camera: cam, time, frame: Some(frame) });
@@ -139,12 +148,9 @@ extend Deck {
             match v.kind {
                 0..=13 => {
                     if v.aux & 256 != 0 {
-                        let a = q.clamp(Vec2::new(45., 94.), size - Vec2::new(45., 68.));
+                        let a = q.clamp(Vec2::new(50., 125. + r), size - Vec2::new(50., 72.));
                         if a != q {
                             ui.dot(a, 7., rgb(GOLD, 1.));
-                            if v.kind == 0 {
-                                ui.label_centred(a.x, a.y + 20., pen::MICRO.tone(BLUE), "Power");
-                            }
                         }
                         ui.label_centred(
                             a.x,
@@ -223,6 +229,12 @@ extend Deck {
                             );
                         }
                         if v.id as usize == self.local {
+                            // Keep the aircraft legible over asphalt and incoming fire.
+                            for k in 0..4 {
+                                let a = k as f32 * angles::FRAC_PI_2;
+                                ui.arc(q, r + 6., a + 0.32, a + 1.25, 4., rgb(DARK, 0.8));
+                                ui.arc(q, r + 6., a + 0.32, a + 1.25, 2., rgb(BLUE, 0.95));
+                            }
                             ui.dot(q, 3., rgb(WHITE, 1.));
                             ui.stroke(q + dir * (r + 4.), q + dir * (r + 20.), 2., rgb(BLUE, 1.));
                         } else {

@@ -249,7 +249,7 @@ extend Sortie {
             self.shots.push(s);
         }
         for i in 0..self.pilots.len() {
-            if self.foes.iter().any(|e| e.hp > 0 && e.pos.near(self.pilots[i].pos(), e.r + 12)) {
+            if self.foes.iter().any(|e| e.hp > 0 && e.touches(self.pilots[i].pos(), 12)) {
                 self.hurt(i, 1050, 3);
             }
         }

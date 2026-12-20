@@ -175,21 +175,23 @@ extend Deck {
     }
     update camera(size: Vec2) {
         let h = self.pilots[self.local];
-        let whole = self.map.phase != FLIGHT;
+        // Keep all four batteries and the flagship's firing lanes in frame.
+        let whole = self.map.phase != FLIGHT || self.map.mission == 9;
         self.zoom = if whole {
-            (size.x / 1720.).min(size.y / 1330.)
+            (size.x / 1720.).min((size.y - 170.) / 1120.)
         } else {
             (size.x / 1260.).min(size.y / 850.)
         };
         let half = size / (2. * self.zoom);
-        let follow = |v: i32, n: i32, r: f32| {
+        let follow = |v: i32, n: i32, r: f32, pad: f32| {
             if whole || 2. * r >= n as f32 {
                 n as f32 * 0.5
             } else {
-                (v as f32).clamp(r - 55., n as f32 - r + 55.)
+                (v as f32).clamp(r - pad, n as f32 - r + pad)
             }
         };
-        self.focus = Vec2::new(follow(h.x, W, half.x), follow(h.y, H, half.y));
+        let pad = if self.map.room == 0 && self.map.age < 165 { 125. } else { 90. };
+        self.focus = Vec2::new(follow(h.x, W, half.x, 55.), follow(h.y, H, half.y, pad / self.zoom));
     }
     update frame(ui: ~Ui, out: ~Output) -> Result<(), String> {
         self.scale = ui.s;
@@ -214,7 +216,7 @@ extend Deck {
             self.paused = !self.paused;
         }
         if self.stage == "flight" && self.tick < 90 && self.map.phase == FLIGHT {
-            self.keys = 4 | if self.tick == 1 {
+            self.keys = (if self.tick < 45 { 4 } else { 2 }) | if self.tick == 1 {
                 CAST
             } else if self.tick == 47 {
                 ROLL

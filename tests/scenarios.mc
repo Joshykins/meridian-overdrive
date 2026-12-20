@@ -61,6 +61,12 @@ fn detour(seed: u32) {
     assert(s.foes[j].hp < s.foes[j].max);
 }
 fn proofs() {
+    let ship = Foe { kind: CAPITAL, pos: Pos(800, 385), r: 76, ..Default::default() };
+    for x in [578, 800, 1022] {
+        assert(ship.touches(Pos(x, 385), 0));
+        assert(!ship.touches(Pos(x, 480), 10));
+    }
+    assert(!ship.touches(Pos(1040, 385), 12));
     let mut c = Career::default();
     assert(c.buy(2) && !c.buy(2) && !c.buy(1));
     c.salvage = 119;
