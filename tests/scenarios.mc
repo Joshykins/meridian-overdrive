@@ -60,6 +60,87 @@ fn detour(seed: u32) {
     }
     assert(s.foes[j].hp < s.foes[j].max);
 }
+// Drive real input edges in a clean, unmodified airframe.
+fn flight_inputs(craft: i32) {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, craft, ..Default::default() },
+        ..Default::default()
+    });
+    s.enter(9, 14);
+    let p = ~s.pilots[0];
+    p.input.x = 710;
+    p.input.y = 200;
+    p.input.value = 2 | ROLL;
+    s.fly(0);
+    let h = s.pilots[0].h;
+    assert(h.x == 742 && h.y == 1030 && h.dash == 54 && s.bolts.is_empty());
+    for _ in 0..6 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].h.x == 912 && s.pilots[0].h.dash == 48);
+    // Simultaneous input starts just the special. Holding Attack through
+    // its windup must not leak a shot or a charge.
+    s.pilots[0].input.value = CAST | SHOOT;
+    s.fly(0);
+    s.pilots[0].input.value = SHOOT;
+    for _ in 0..if craft == 1 { 9 } else { 14 } {
+        s.fly(0);
+    }
+    assert(s.bolts.len() == [9, 1, 8][craft as usize]);
+    assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
+    assert(s.pilots[0].h.charge == 0);
+    s.bolts.clear();
+    s.pilots[0].cooldown = 0;
+    if craft == 0 {
+        for _ in 0..20 {
+            s.fly(0);
+        }
+        assert(s.bolts.is_empty());
+        s.pilots[0].input.value = 0;
+        s.fly(0);
+        assert(s.bolts.len() == 1 && s.bolts[0].power == 23500 && s.bolts[0].pierce > 0);
+    } else if craft == 1 {
+        for _ in 0..17 {
+            s.fly(0);
+        }
+        assert(s.bolts.len() == 5 && s.bolts[0].pos != s.bolts[1].pos);
+        assert(s.bolts[3].pierce == 0 && s.bolts[4].pierce > 0);
+        assert(s.bolts[4].power > s.bolts[3].power);
+    } else {
+        s.fly(0);
+        assert(s.bolts.len() == 1 && s.bolts[0].r == 27 && s.bolts[0].pierce > 0);
+    }
+}
+fn rejoin_vote() {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, ..Default::default() });
+    for _ in 0..2 {
+        s.pilots.push(Pilot {
+            h: PilotLog { hp: 10000, max: 10000, ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.enter(0, 14);
+    s.clear();
+    s.pilots[0].input.value = CONFIRM;
+    s.pilots[1].lost = 149;
+    s.advance();
+    assert(s.pilots[1].h.offline == 0);
+    s.advance();
+    assert(s.pilots[1].h.offline == 1);
+    s.pilots[1].input.value = CONFIRM;
+    s.advance();
+    assert(s.pilots[1].active() && s.pilots[1].h.earned == 30);
+    s.pilots[0].h.x = 800;
+    s.pilots[0].h.y = 100;
+    s.pilots[0].input.value |= USE;
+    s.advance();
+    assert(s.b.room == 0);
+    s.pilots[1].lost = 150;
+    s.pilots[1].input.value = 0;
+    s.advance();
+    assert(s.b.room == 1 && s.pilots[0].h.earned == 30 && s.pilots[1].h.earned == 30);
+}
 fn proofs() {
     let ship = Foe { kind: CAPITAL, pos: Pos(800, 385), r: 76, ..Default::default() };
     for x in [578, 800, 1022] {
@@ -311,6 +392,12 @@ extend Sortie {
         }
         if self.t == 3 {
             detour(118);
+        }
+        if (4..=6).contains(@self.t) {
+            flight_inputs(self.t - 4);
+        }
+        if self.t == 7 {
+            rejoin_vote();
         }
         if self.t >= 870 {
             if self.t == 870 {
