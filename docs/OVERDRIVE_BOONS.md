@@ -1,4 +1,6 @@
-# Overdrive boons
+# Overdrive boons · legacy campaign
+
+For current cards and unlocks see the [Overdrive 2.0 sponsor guide](SPONSORS.md).
 
 Choose an opening route at launch. After the last cache is resolved, fly
 inside the ring for your next route and tap **F**. Airfields and guardians

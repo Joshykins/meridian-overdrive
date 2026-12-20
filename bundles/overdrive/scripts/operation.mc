@@ -1,0 +1,405 @@
+// Tags are game content. The kit owns the collision-free lattice and links.
+const PLANT: i32 = 0;
+const WORKS: i32 = 1;
+const HANGAR_PAD: i32 = 2;
+const RADAR: i32 = 3;
+const AA: i32 = 4;
+const ENGINEER: i32 = 5;
+const PATROL: i32 = 6;
+const FREIGHT: i32 = 7;
+const BOAT: i32 = 8;
+const ACE: i32 = 9;
+const GIANT: i32 = 10;
+const CAPITAL: i32 = 11;
+const BATTERY: i32 = 12;
+const REACTOR: i32 = 13;
+const HEALTH: [i32; 14] = [240, 400, 380, 200, 240, 125, 120, 325, 410, 1100, 2100, 5000, 650, 500];
+const SURVIVAL: i32 = 65 * RATE;
+const FORMATIONS: [i32; 8] = [1, 4, 2, 2, 2, 6, 1, 1];
+struct Mark [copy,default] {
+    burn: i32,
+    heat: i32,
+    fuse: i32,
+    blast: i32,
+    packed: i32,
+    shock: i32,
+    sight: i32,
+    tag: i32,
+    cut: i32,
+    group: i32,
+    stress: i32,
+    hot: bool,
+    red: i32,
+}
+struct Foe [default] {
+    pos: Pos,
+    kind: i32,
+    hp: i32,
+    max: i32,
+    r: i32,
+    face: i32,
+    cd: i32,
+    alarm: i32,
+    aim: Pos,
+    objective: bool,
+    power: Option<usize>,
+    supply: i32,
+    owner: usize,
+    dead: bool,
+    exposed: i32,
+    bonus: i32,
+    marks: [Mark; 4],
+    dash: [i32; 4],
+    flash: i32,
+}
+struct Round [copy] {
+    pos: Pos,
+    a: i32,
+    speed: i32,
+    power: i32,
+    source: usize,
+    grazed: u8,
+}
+extend Sortie {
+    update spawn(kind: i32, pos: Pos, objective: bool, power: Option<usize>) {
+        if self.foes.len() >= 60 {
+            return;
+        }
+        let scale = if self.b.room == 0 { 75 } else { 100 + self.b.room * 4 }
+            + 55 * (self.pilots.len() as i32 - 1);
+        let max = HEALTH[kind as usize] * scale * self.difficulty / 100;
+        let r = match kind {
+            CAPITAL => 76,
+            GIANT => 54,
+            0..=2 | BOAT | REACTOR => 35,
+            _ => 22,
+        };
+        let cd = 35 + roll(~self.seed, 65);
+        self.foes.push(Foe {
+            pos,
+            kind,
+            hp: max,
+            max,
+            r,
+            objective,
+            power,
+            cd,
+            supply: 3,
+            ..Default::default()
+        });
+    }
+    update enter(mission: i32, reward: i32) {
+        self.b.region = BOSS_ROOMS.iter().position(|@n| self.b.room <= n).unwrap_or(3) as i32;
+        self.b.mission = mission;
+        self.b.reward = reward;
+        self.b.faction = roll(~self.seed, 3);
+        self.b.phase = FLIGHT;
+        self.waves = 0;
+        self.b.age = 0;
+        self.b.bonus = 0;
+        self.b.seconds = 0;
+        self.b.power = 0;
+        self.b.targets = 0;
+        self.foes.clear();
+        self.walls.clear();
+        self.shots.clear();
+        self.bolts.clear();
+        self.fx.clear();
+        self.zones.clear();
+        self.swarm.clear();
+        self.loot.clear();
+        for (i, p) in self.pilots.iter_mut().enumerate() {
+            p.h.x = 710 + 60 * i as i32;
+            p.h.y = 1030;
+            p.h.face = 49152;
+            p.h.selection = 0;
+            p.h.menu = 0;
+            p.h.shop = 0;
+            p.h.charge = 0;
+            p.h.revive = 0;
+            p.h.guard = 40;
+            p.wind = 0;
+            p.dash_time = 0;
+            p.firing = false;
+            p.h.dome = 0;
+            p.tracer = 0;
+            p.repeat = 0;
+        }
+        if mission == 8 {
+            self.b.phase = STORE;
+            for p in ~self.pilots {
+                p.offer(MARKET);
+            }
+            self.routes();
+            return;
+        }
+        if mission == 9 {
+            self.spawn(CAPITAL, Pos(800, 385), true, None);
+            for j in 0..4 {
+                self.spawn(BATTERY, Pos(620 + 120 * j, 495), false, None);
+            }
+            return;
+        }
+        let mut tags = match mission {
+            0 => list[PLANT, WORKS, HANGAR_PAD, RADAR, AA, ENGINEER],
+            1 | 5 => list[PATROL, PATROL, PATROL, ACE],
+            2 => list[FREIGHT, FREIGHT, FREIGHT, AA, PATROL],
+            3 => list[BOAT, BOAT, BOAT, RADAR],
+            4 => list[ACE, ENGINEER, HANGAR_PAD],
+            6 => list[PLANT, REACTOR, REACTOR, RADAR, AA, ENGINEER],
+            _ => list[GIANT, AA, ENGINEER],
+        };
+        // Faction doctrine and objective independently decide the defenders.
+        let budget = if self.b.room == 0 {
+            6
+        } else {
+            7 + self.b.region + roll(~self.seed, 3) + if reward == 19 { 3 } else { 0 }
+        };
+        let mut cost = tags.iter().map(|@k| if k >= ACE { 3 } else { 1 }).sum::<i32>();
+        while cost < budget {
+            let doctrine = [[PATROL, AA, RADAR], [AA, AA, ENGINEER], [PATROL, PATROL, HANGAR_PAD]];
+            tags.push(doctrine[self.b.faction as usize][roll(~self.seed, 3) as usize]);
+            cost += 1;
+        }
+        let sites = tags
+            .iter()
+            .map(|@kind| encounter::Site {
+                tag: kind as u16,
+                cost: if kind >= ACE { 3 } else { 1 },
+                objective: match mission {
+                    0 => kind <= 2,
+                    1 => true,
+                    2 => kind == FREIGHT,
+                    3 => kind == BOAT,
+                    4 => kind == ACE,
+                    5 => false,
+                    6 => kind == REACTOR,
+                    _ => kind == GIANT,
+                },
+                requires: (tags[0] == PLANT && matches(kind, WORKS | HANGAR_PAD | AA | REACTOR))
+                    .then_some(0),
+            })
+            .collect::<List<_>>();
+        let recipe = encounter::Recipe {
+            columns: 10,
+            rows: 7,
+            pitch: 160,
+            clearance: 34,
+            budget: cost as u16,
+            obstacles: (4 + roll(~self.seed, 6)) as u8,
+        };
+        let plan = recipe.generate(self.seed, @sites).unwrap();
+        for site in plan.sites {
+            self.spawn(
+                site.tag as i32,
+                Pos(site.x, site.y),
+                site.objective,
+                site.requires.map(usize::from),
+            );
+        }
+        for (j, (x, y, r)) in plan.terrain.into_iter().enumerate() {
+            self.walls.push((Pos(x, y), r, j % 2 == 0));
+        }
+        self.waves = FORMATIONS[mission as usize] - 1;
+        self.remaining = SURVIVAL * 100 / self.pace;
+        if self.foes.iter().any(|f| f.kind == RADAR) && roll(~self.seed, 2) == 0 {
+            self.b.bonus = 1;
+        }
+    }
+    query blocked(p: Pos, air: bool) -> bool {
+        self.walls.iter().any(|@(c, r, tall)| {
+            (!air || tall)
+                && (p.0 - c.0).abs() <= r + if air { 14 } else { 0 }
+                && (p.1 - c.1).abs() <= r + if air { 14 } else { 0 }
+        })
+    }
+    query shielded(j: usize) -> bool {
+        self.foes[j].power.is_some_and(|k| self.foes[k].hp > 0)
+    }
+    update defend() {
+        let radar = self.foes.iter().any(|e| e.hp > 0 && e.kind == RADAR);
+        self.b.power = self.foes.iter().filter(|e| e.hp > 0 && e.kind == PLANT).count() as i32;
+        let age = self.b.age;
+        for j in 0..self.foes.len() {
+            if self.foes[j].hp <= 0 {
+                continue;
+            }
+            let pos = self.foes[j].pos;
+            let Some(target) =
+                self.pilots.iter().filter(|p| p.active()).map(Pilot::pos).min_by_key(|q| pos.dist(*q))
+            else {
+                break;
+            };
+            let kind = self.foes[j].kind;
+            if kind == ENGINEER {
+                if let Some(k) =
+                    self.foes.iter().position(|f| f.hp > 0 && f.hp < f.max && f.kind != ENGINEER)
+                {
+                    let dest = self.foes[k].pos;
+                    if dest.near(pos, 65) {
+                        let ally = ~self.foes[k];
+                        ally.hp = (ally.hp + 20).min(ally.max);
+                        self.link(pos, dest, 0x73ffb0);
+                    } else {
+                        self.foes[j].pos = pos.go(pos.aim(dest), 4);
+                    }
+                }
+                continue;
+            }
+            let e = ~self.foes[j];
+            dec(~e.cd);
+            dec(~e.flash);
+            if kind == WORKS || kind == HANGAR_PAD {
+                if e.cd == 0 && e.supply > 0 {
+                    e.supply -= 1;
+                    e.cd = RATE * 7;
+                    self.spawn(if kind == WORKS { FREIGHT } else { PATROL }, pos, false, None);
+                }
+                continue;
+            }
+            if matches(kind, PLANT | RADAR | REACTOR) {
+                continue;
+            }
+            let stage = 1 + (2 - e.hp * 3 / e.max).clamp(0, 2);
+            if e.cd > 18 {
+                e.face = pos.aim(target);
+                e.aim = target;
+            }
+            let a = e.face;
+            let speed = match kind {
+                PATROL => 5,
+                ACE => 7,
+                FREIGHT | BOAT => 2,
+                GIANT => 1,
+                _ => 0,
+            };
+            if speed != 0 {
+                let dir = if kind == FREIGHT {
+                    (age / 280 + j as i32) % 2 * 32768
+                } else if pos.near(target, 235) {
+                    a + 18500
+                } else {
+                    a
+                };
+                let q = pos.go(dir, speed);
+                if (55..W - 55).contains(@q.0) && (55..H - 55).contains(@q.1) && !self.blocked(q, true) {
+                    self.foes[j].pos = q;
+                }
+            }
+            let e = ~self.foes[j];
+            if e.cd > 0 {
+                continue;
+            }
+            let aim = e.aim;
+            e.alarm += 1;
+            let salvo = e.alarm;
+            e.cd = (match kind {
+                CAPITAL => 75 - 9 * stage,
+                BATTERY => 102,
+                GIANT | ACE => 61,
+                _ => 115,
+            } - if radar { 12 } else { 0 })
+                * 100
+                / self.pace;
+            let heavy = matches(kind, GIANT | CAPITAL);
+            let count = if heavy {
+                12 + stage * 4
+            } else if matches(kind, AA | BATTERY | ACE) {
+                3
+            } else {
+                1
+            };
+            for k in 0..count {
+                if self.shots.len() >= 164 {
+                    break;
+                }
+                let angle = if kind == CAPITAL {
+                    match self.b.region {
+                        0 => k * 65536 / count + salvo * 1800,
+                        1 => a + (k - count / 2) * 1500 + if salvo % 2 == 0 { 16000 } else { 0 },
+                        2 => k * 65536 / count + if salvo % 2 == 0 { 1300 } else { -1300 },
+                        _ => k * 65536 / count + salvo * 2400 + stage * 1200,
+                    }
+                } else if heavy {
+                    k * 65536 / count + salvo * 1800
+                } else {
+                    a + (k - count / 2) * 2350
+                };
+                if heavy && (k + salvo) % 6 == 0 {
+                    continue;
+                }
+                self.shots.push(Round {
+                    pos,
+                    a: angle,
+                    speed: if heavy { 6 + stage } else { 7 },
+                    power: match kind {
+                        CAPITAL => 10,
+                        AA | BOAT | BATTERY => 4,
+                        _ => 1,
+                    },
+                    source: j,
+                    grazed: 0,
+                });
+            }
+            if kind == AA || heavy || (radar && kind == PATROL) {
+                self.zone(4, 0, aim, if heavy { 112 } else { 68 }, if radar { 32 } else { 48 }, 0);
+            }
+            if kind == CAPITAL && stage >= 2 {
+                for k in 0..stage {
+                    self.zone(
+                        5,
+                        0,
+                        Pos(200 + ((salvo + k * 2 + self.b.region) % 6) * 225, 560),
+                        54,
+                        54,
+                        0,
+                    );
+                }
+            }
+            for i in 0..self.pilots.len() {
+                self.discharge(i, j);
+            }
+        }
+    }
+    update finished() -> bool {
+        self.b.targets = self.foes.iter().filter(|f| f.hp > 0 && f.objective).count() as i32;
+        if self.b.mission == 5 {
+            dec(~self.remaining);
+            self.b.seconds = (self.remaining + 29) / 30;
+            if self.remaining == 0 {
+                return true;
+            }
+            if self.b.age % (10 * RATE * 100 / self.pace) == 0 {
+                for j in 0..4 {
+                    self.spawn(PATROL, Pos(200 + 350 * j, 120), false, None);
+                }
+            }
+            return false;
+        }
+        if self.b.targets == 0 && self.waves > 0 {
+            self.waves -= 1;
+            for j in 0..4 {
+                self.spawn(if j == 0 { ACE } else { PATROL }, Pos(200 + 350 * j, 135), true, None);
+            }
+            return false;
+        }
+        self.b.targets == 0
+    }
+    update rescue() {
+        for i in 0..self.pilots.len() {
+            if self.pilots[i].h.hp > 0 {
+                continue;
+            }
+            let revive = self.pilots.iter().any(|p| {
+                p.active() && p.input.value & HELD != 0 && p.pos().near(self.pilots[i].pos(), 90)
+            });
+            let h = ~self.pilots[i].h;
+            h.revive = if revive { h.revive + 1 } else { 0 };
+            if h.revive >= 60 {
+                h.hp = h.max / 3;
+                h.guard = 60;
+                h.revive = 0;
+            }
+        }
+    }
+}

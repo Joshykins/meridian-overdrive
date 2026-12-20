@@ -1,0 +1,318 @@
+import root::{catalog::*,theatre::*,SKYLINE_AIRFIELDS,music};
+import vectors::Vec2;
+import canvas::{ui::*,scene::*,call,Request,room,RoomAction::*,RoomEvent,Records,Output};
+import mode::{ModeInput,OptionValues};
+include radios;
+include panels;
+include airspace;
+const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
+const KITS: [literal; 3] =
+    ["Railgun  /  Nine flechettes", "Repeaters  /  Blast", "Crescent  /  Carillon"];
+const BLUE: u32 = 0x73e9ff;
+const GOLD: u32 = 0xffc869;
+const RED: u32 = 0xff6959;
+const WHITE: u32 = 0xe9f5ff;
+const DARK: u32 = 0x071420;
+struct Deck [default] {
+    seed: u32,
+    flight: i64,
+    paid: i32,
+    career: Career,
+    selected: usize,
+    practice: bool,
+    editor: bool,
+    preview: bool,
+    mission: i32,
+    room: i32,
+    pace: i32,
+    threat: i32,
+    active: bool,
+    paused: bool,
+    transition: bool,
+    elapsed: f32,
+    focus: Vec2,
+    scale: f32,
+    zoom: f32,
+    map: Brief,
+    pilots: List<PilotLog>,
+    objects: List<Glyph>,
+    tick: u32,
+    net: Option<Radio>,
+    local: usize,
+    notice: String,
+    keys: i64,
+    action: i64,
+    detail: usize,
+    waiting: bool,
+    queued: Queue<[Command; 4]>,
+    stage: String,
+    tree: usize,
+}
+extend Deck {
+    fn new(l: canvas::Launch) -> Result<Self, String> {
+        let fixed = matches(l.stage.as_str(), "reef" | "mesa" | "assault" | "boss" | "flight");
+        let mut d = Self {
+            seed: if fixed { 111 } else { l.seed },
+            editor: l.practice || l.stage == "studio",
+            preview: l.preview,
+            stage: l.stage,
+            threat: 100,
+            pace: 100,
+            zoom: 1.,
+            ..Default::default()
+        };
+        if d.editor || fixed {
+            d.practice = true;
+            d.room = match d.stage.as_str() {
+                "mesa" => 8,
+                "boss" => 7,
+                _ => 0,
+            };
+            if d.stage == "boss" {
+                d.mission = 9;
+            }
+            if d.editor {
+                let read = |key: @str, fallback: i64| {
+                    l.def.options.options.iter().find(|v| v.key == key).map_or(fallback, |v| v.default)
+                };
+                d.selected = read("airframe", 0).clamp(0, 2) as usize;
+                d.mission = read("encounter", 0).clamp(0, 9) as i32;
+                d.room = read("destination", 0).clamp(0, 29) as i32;
+                d.threat = read("threat", 100).clamp(50, 175) as i32;
+                d.pace = read("pace", 100).clamp(50, 175) as i32;
+            }
+            d.begin(d.seed, @[d.selected as i64], d.editor)?;
+        } else {
+            d.profile(0, 0)?;
+            d.selected = (0..3).find(|@i| d.career.unlocked(i)).unwrap_or(0);
+            if !d.preview && l.host && d.career.unlocked(d.selected) {
+                d.connect();
+            }
+        }
+        Ok(d)
+    }
+    update profile(buy: i64, earned: i32) -> Result<(), String> {
+        let mut values = OptionValues::default();
+        for (k, v) in [("buy", buy), ("flight", self.flight), ("total", earned as i64)] {
+            values.0.insert(k.into(), v);
+        }
+        let r: Records = call(Request::Profile(ModeInput { players: 1, map: "hangar".into(), values }));
+        self.career = r.read(HANGAR).ok_or("Hangar unavailable")?;
+        self.paid = earned;
+        Ok(())
+    }
+    update apply(r: Records) -> Result<(), String> {
+        self.map = r.read(MAP).ok_or("Missing operation")?;
+        self.pilots = r.rows(LOG, 4).ok_or("Missing pilots")?;
+        self.objects = r.rows(DRAW, 800).ok_or("Missing scene")?;
+        if self.pilots.len() <= self.local {
+            return Err("Invalid roster".into());
+        }
+        self.tick = self.tick.wrapping_add(1);
+        Ok(())
+    }
+    update begin(seed: u32, seats: @[i64], preview: bool) -> Result<(), String> {
+        let mut values = OptionValues::default();
+        for (k, v) in [
+            ("seed", seed as i64),
+            ("mission", self.mission as i64),
+            ("room", self.room as i64),
+            ("threat", self.threat as i64),
+            ("pace", self.pace as i64),
+            ("preview", preview as i64),
+        ] {
+            values.0.insert(k.into(), v);
+        }
+        for (i, @v) in seats.iter().enumerate() {
+            values.0.insert(format("seat{i}"), v);
+        }
+        self.active = true;
+        self.paused = false;
+        self.transition = true;
+        self.elapsed = 0.;
+        self.paid = 0;
+        self.keys = 0;
+        self.action = 0;
+        self.queued.clear();
+        self.tick = 0;
+        self.tree = 0;
+        self.detail = 0;
+        self.flight = seed as i64 + 1;
+        self.apply(canvas::start(ModeInput { map: "sortie".into(), players: seats.len() as u8, values }))
+    }
+    update solo(practice: bool, preview: bool) -> Result<(), String> {
+        self.practice = practice || self.editor;
+        if !self.practice {
+            self.room = 0;
+            self.mission = 0;
+            self.threat = 100;
+            self.pace = 100;
+        }
+        self.local = 0;
+        let setup = self.selected as i64 | if self.practice { 0 } else { self.career.pack() << 2 };
+        self.begin(self.seed, @[setup], preview)
+    }
+    update reroll() {
+        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
+    }
+    update back() {
+        if self.net.take().is_some() {
+            let _ = room(Leave);
+        }
+        self.active = false;
+        self.paused = false;
+        self.local = 0;
+        self.reroll();
+        self.waiting = false;
+        self.flight = 0;
+        self.paid = 0;
+        self.practice = self.editor;
+        self.action = 0;
+        self.keys = 0;
+    }
+    query point(x: i32, y: i32, size: Vec2) -> Vec2 {
+        size * 0.5 + (Vec2::new(x as f32, y as f32) - self.focus) * self.zoom
+    }
+    update camera(size: Vec2) {
+        let h = self.pilots[self.local];
+        let whole = self.map.phase != FLIGHT;
+        self.zoom = if whole {
+            (size.x / 1720.).min(size.y / 1330.)
+        } else {
+            (size.x / 1260.).min(size.y / 850.)
+        };
+        let half = size / (2. * self.zoom);
+        let follow = |v: i32, n: i32, r: f32| {
+            if whole || 2. * r >= n as f32 {
+                n as f32 * 0.5
+            } else {
+                (v as f32).clamp(r - 55., n as f32 - r + 55.)
+            }
+        };
+        self.focus = Vec2::new(follow(h.x, W, half.x), follow(h.y, H, half.y));
+    }
+    update frame(ui: ~Ui, out: ~Output) -> Result<(), String> {
+        self.scale = ui.s;
+        if self.net.is_some() {
+            self.pump(ui)?;
+        }
+        if !self.active {
+            if self.net.is_some() {
+                self.lobby(ui);
+            } else {
+                self.hangar(ui, out)?;
+            }
+        }
+        if !self.active {
+            return Ok(());
+        }
+        if self.net.is_some() && !self.waiting && self.transition {
+            self.waiting = true;
+        }
+        let inspect = ui.input.held.contains(@Key::Tab);
+        if ui.input.key(Key::Escape) {
+            self.paused = !self.paused;
+        }
+        if self.stage == "flight" && self.tick < 90 && self.map.phase == FLIGHT {
+            self.keys = 4 | if self.tick == 1 {
+                CAST
+            } else if self.tick == 47 {
+                ROLL
+            } else if self.tick % 25 < 21 {
+                SHOOT
+            } else {
+                0
+            };
+        }
+        if ui.input.focus_lost && self.net.is_none() {
+            self.paused = true;
+        }
+        self.camera(ui.size);
+        if self.net.is_none() && !self.paused && !inspect && self.stage != "flight" {
+            self.local_input(ui);
+        }
+        if self.net.is_some() || (!self.paused && !inspect) {
+            self.elapsed = (self.elapsed + ui.dt.clamp(0., 0.15) * RATE as f32).min(6.);
+            let mut steps = 0;
+            while (self.elapsed >= 1. || self.queued.len() > 9) && steps < 8 {
+                let mut events = List::new();
+                let inputs = if self.net.is_some() {
+                    let Some(v) = self.queued.pop_front() else {
+                        self.elapsed = self.elapsed.min(1.);
+                        break;
+                    };
+                    v
+                } else {
+                    [self.command(ui); 4]
+                };
+                for (i, c) in inputs.iter().take(self.pilots.len()).enumerate() {
+                    events.push(canvas::Event {
+                        kind: 100,
+                        seat: i as u32,
+                        x: c.x as i64,
+                        y: c.y as i64,
+                        value: c.bits as i64,
+                        name: String::new(),
+                    });
+                }
+                let prev = self.pilots[self.local];
+                self.apply(canvas::step(events))?;
+                let h = self.pilots[self.local];
+                if h.menu != prev.menu {
+                    self.detail = 0;
+                    self.tree = 0;
+                }
+                let sound = if self.objects.iter().any(|v| v.kind == 24 && v.tint == 0xffdc59) {
+                    "od_parry"
+                } else if self.objects.iter().any(|v| (v.kind == 29 || v.kind == 30) && v.aux == 31) {
+                    "od_glance"
+                } else if h.hp < prev.hp {
+                    "od_break"
+                } else if h.dash > prev.dash {
+                    "od_dash"
+                } else if h.special > prev.special {
+                    "od_rupture"
+                } else if h.earned > prev.earned {
+                    "od_cache"
+                } else if h.barrier > prev.barrier {
+                    "od_guard"
+                } else if h.charge == 0 && prev.charge > 0 {
+                    "od_shear"
+                } else {
+                    ""
+                };
+                if !sound.is_empty() {
+                    ui.audio.cue(sound, 0.58, 0., 1.);
+                }
+                self.elapsed = (self.elapsed - 1.).max(0.);
+                steps += 1;
+            }
+        }
+        let h = self.pilots[self.local];
+        if !self.practice && h.earned > self.paid {
+            self.profile(0, h.earned)?;
+        }
+        self.camera(ui.size);
+        self.hud(ui);
+        music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
+        out.world = true;
+        out.destination = take(~self.transition);
+        out.signals = list[
+            ("seed".into(), self.seed),
+            ("targets".into(), self.map.targets as u32),
+            ("tick".into(), self.tick),
+            ("wave".into(), self.map.room as u32 + 1),
+            ("hull".into(), h.hp as u32),
+        ];
+        if self.paused || self.map.phase == DEFEAT || self.map.phase == VICTORY {
+            self.report(ui)?;
+        } else if self.map.phase == PREVIEW {
+            self.generator(ui)?;
+        } else if inspect {
+            self.inspect(ui);
+        } else if h.menu != 0 {
+            self.menu(ui, h);
+        }
+        Ok(())
+    }
+}

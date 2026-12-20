@@ -1,5 +1,5 @@
 (
-    id: "overdrive", version: 13,
+    id: "overdrive", version: 14,
     name: (key: "name"), blurb: Some((key: "blurb")),
     icon: Glyph("orbit"),
     runtime: Wasm(fuel_per_tick: 8000000),
@@ -32,6 +32,12 @@
             "bank.self.career.1.ledger",
             "bank.self.career.1.coil",
             "bank.self.career.1.talon",
+            "bank.self.career.1.salvage",
+            "bank.self.career.1.fleet",
+            "bank.self.career.1.upgrades",
+            "bank.self.career.1.migrated",
+            "bank.self.career.1.lastflight",
+            "bank.self.career.1.paid",
         ],
     )),
     seats: (min_players: 1, max_players: 4, teams: Coop),
@@ -44,7 +50,23 @@
             (value: 0, label: (key: "weapon.0")), (value: 1, label: (key: "weapon.1")),
             (value: 2, label: (key: "weapon.2")),
         ])),
-        // Live studio controls. Campaign runs use the fixed mission curve.
+        // Studio seeds the same operation as practice. Normal flights use the campaign curve.
+        (key: "encounter", label: (key: "encounter"), default: 0, kind: Choice(choices: [
+            (value: 0, label: (key: "encounter.0")),
+            (value: 1, label: (key: "encounter.1")),
+            (value: 2, label: (key: "encounter.2")),
+            (value: 3, label: (key: "encounter.3")),
+            (value: 4, label: (key: "encounter.4")),
+            (value: 5, label: (key: "encounter.5")),
+            (value: 6, label: (key: "encounter.6")),
+            (value: 7, label: (key: "encounter.7")),
+            (value: 8, label: (key: "encounter.8")),
+            (value: 9, label: (key: "encounter.9")),
+        ])),
+        (key: "destination", label: (key: "destination"), default: 0, kind: Range(min: 0, max: 29)),
+        (key: "threat", label: (key: "threat"), default: 100, kind: Steps(min: 50, max: 175, step: 25, unit: Percent)),
+        (key: "pace", label: (key: "pace"), default: 100, kind: Steps(min: 50, max: 175, step: 25, unit: Percent)),
+        // Campaign designer compatibility.
         (key: "traffic", label: (key: "traffic"), default: 100, kind: Steps(min: 50, max: 150, step: 25, unit: Percent)),
         (key: "pattern", label: (key: "pattern"), default: 0, kind: Choice(choices: [
             (value: 0, label: (key: "mixed")), (value: 1, label: (key: "spiral")),
