@@ -80,7 +80,7 @@ extend Sortie {
                 let pos = e.pos;
                 let j = s.j;
                 if !s.pos.near(pos, 31) {
-                    s.pos = s.pos.go(s.pos.aim(pos), 14);
+                    s.pos = self.skirt(s.pos, s.pos.go(s.pos.aim(pos), 14), 8);
                 } else if s.bite == 0 {
                     let p = ~self.pilots[i];
                     p.bites += 1;
@@ -214,7 +214,7 @@ extend Sortie {
             match z.kind {
                 1 => {
                     if h.has(ANCHOR) && z.r <= 125 && z.age + z.time == 18 {
-                        z.pos = self.pilots[i].orb(self.t);
+                        z.pos = self.pilots[i].orb(self.t, @self.peaks);
                     }
                     let pulse = h.has(SINGULARITY) && (z.age % 60 == 0 || (z.age == 1 && z.time < 59));
                     let mut bonus = 0;

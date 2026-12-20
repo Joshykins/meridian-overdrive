@@ -17,8 +17,8 @@ cp tests/reel.mc "$work/overdrive/scripts/"
 sed -i '
 /^include radios;/a include reel;
 /^    seed: u32,/a\    took: u32, delay:u32, held:u32,
-s/"boss" | "flight"/"boss" | "flight" | "siege" | "duel" | "carillon" | "casimir"/
-s/if d.stage == "boss" {/if d.stage=="carillon" {d.room=9;d.mission=1;d.selected=2;}\n            if d.stage=="casimir" {d.room=17;d.mission=4;d.selected=1;}\n            if d.stage=="duel" {d.room=7;}\n            if d.stage == "boss" || d.stage=="duel" {/
+s/"boss" | "flight"/"boss" | "flight" | "siege" | "testudo" | "perimeter" | "duel" | "carillon" | "casimir"/
+s/if d.stage == "boss" {/if d.stage=="testudo" || d.stage=="perimeter" {d.seed=108;}\n            if d.stage=="carillon" {d.room=9;d.mission=1;d.selected=2;}\n            if d.stage=="casimir" {d.room=17;d.mission=4;d.selected=1;}\n            if d.stage=="duel" {d.room=7;}\n            if d.stage == "boss" || d.stage=="duel" {/
 s/let inspect = ui.input/let inspect = self.shot_list(ui) || ui.input/
 s/\[self.command(ui); 4\]/[if self.recording(){self.flyby()}else{self.command(ui)};4]/
 ' "$work/overdrive/scripts/canvas/cockpit.mc"

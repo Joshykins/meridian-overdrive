@@ -27,7 +27,7 @@ extend Pos {
         )
     }
     consume inside() -> bool {
-        (0..W).contains(@self.0) && (0..H).contains(@self.1)
+        (WEST..EAST).contains(@self.0) && (NORTH..SOUTH).contains(@self.1)
     }
     consume glyph(kind: i32, r: i32, tint: u32) -> Glyph {
         Glyph { x: self.0, y: self.1, kind, r, tint, ..Default::default() }
@@ -97,8 +97,16 @@ extend Pilot {
     query red() -> bool {
         self.h.has(REDLINE) && self.fast >= 60
     }
-    query orb(t: i32) -> Pos {
-        self.pos().go(t * 500, 47)
+    // Retract the orbit along its spoke at obstacles and the arena edge.
+    query orb(t: i32, peaks: @[(Pos, i32)]) -> Pos {
+        let origin = self.pos();
+        for reach in [47, 32, 17] {
+            let q = origin.go(t * 500, reach);
+            if q.inside() && peaks.iter().all(|@(c, r)| !q.near(c, r + 10)) {
+                return q;
+            }
+        }
+        origin
     }
     query active() -> bool {
         self.h.offline == 0 && self.h.hp > 0
@@ -113,7 +121,7 @@ struct Sortie [default] {
     remaining: i32,
     foes: List<Foe>,
     city: List<Glyph>,
-    walls: List<(Pos, i32, bool)>,
+    peaks: List<(Pos, i32)>,
     shots: List<Round>,
     bolts: List<Bolt>,
     zones: List<Zone>,

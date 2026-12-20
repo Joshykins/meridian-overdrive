@@ -3,9 +3,12 @@ import vectors::Vec2;
 import canvas::{ui::*,scene::*,call,Request,room,RoomAction::*,RoomEvent,Records,Output};
 import mode::{ModeInput,OptionValues};
 include radios;
+include livery;
 include insignia;
 include panels;
 include district;
+include perimeter;
+include portals;
 include airspace;
 const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
 const KITS: [literal; 3] =
@@ -47,6 +50,7 @@ struct Deck [default] {
     detail: usize,
     waiting: bool,
     queued: Queue<[Command; 4]>,
+    jump: u32,
     drawn_tick: u32,
     pad_heights: List<f32>,
     stage: String,
@@ -143,6 +147,7 @@ extend Deck {
         self.action = 0;
         self.queued.clear();
         self.tick = 0;
+        self.jump = 0;
         self.tree = 0;
         self.detail = 0;
         self.flight = seed as i64 + 1;
@@ -186,7 +191,7 @@ extend Deck {
         // Keep all four batteries and the flagship's firing lanes in frame.
         let whole = self.map.phase != FLIGHT || self.map.mission == 9;
         self.zoom = if whole {
-            (size.x / 1720.).min((size.y - 170.) / 1120.)
+            (size.x / (EAST - WEST + 160) as f32).min((size.y - 170.) / (SOUTH - NORTH) as f32)
         } else {
             (size.x / 1260.).min(size.y / 850.)
         };
@@ -198,8 +203,11 @@ extend Deck {
                 (v as f32).clamp(r - pad, n as f32 - r + pad)
             }
         };
-        let pad = if self.map.room == 0 && self.map.age < 165 { 125. } else { 90. };
-        self.focus = Vec2::new(follow(h.x, W, half.x, 55.), follow(h.y, H, half.y, pad / self.zoom));
+        let pad = if self.map.room == 0 && self.map.age < 165 { 138. } else { 110. };
+        self.focus = Vec2::new(
+            follow(h.x - WEST, EAST - WEST, half.x, 98. / self.zoom) + WEST as f32,
+            follow(h.y - NORTH, SOUTH - NORTH, half.y, pad / self.zoom) + NORTH as f32,
+        );
     }
     update frame(ui: ~Ui, out: ~Output) -> Result<(), String> {
         self.scale = ui.s;
@@ -267,7 +275,12 @@ extend Deck {
                     });
                 }
                 let prev = self.pilots[self.local];
+                let room = self.map.room;
                 self.apply(canvas::step(events))?;
+                if self.map.room != room {
+                    self.jump = self.tick;
+                    ui.audio.cue("regency_warp_arrive", 0.5, 0., 1.2);
+                }
                 let h = self.pilots[self.local];
                 if (1..=9).contains(@h.menu) && (prev.menu != h.menu || prev.offers != h.offers) {
                     self.tree = (h.menu - 1) as usize;
@@ -310,6 +323,11 @@ extend Deck {
         self.camera(ui.size);
         if !inspect {
             self.hud(ui);
+            if self.jump != 0
+                && self.tick.wrapping_sub(self.jump) < (protocol::WARP_END - protocol::WARP_OUT) as u32
+            {
+                self.transit(ui);
+            }
         }
         music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
         out.world = true;

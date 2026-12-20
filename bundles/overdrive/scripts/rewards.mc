@@ -177,10 +177,6 @@ extend Sortie {
         self.bolts.clear();
         self.zones.clear();
         self.foes.clear();
-        for @(q, r, tall) in @self.walls {
-            self.city.push(q.glyph(if tall { 35 } else { 36 }, r, 0));
-        }
-        self.walls.clear();
         self.swarm.clear();
         self.loot.clear();
         for p in ~self.pilots {
@@ -206,7 +202,7 @@ extend Sortie {
             if p.h.menu != 0 {
                 continue;
             }
-            let gate = (0..3).find(|@g| p.pos().near(Pos(GATE_X[g], GATE_Y), 94));
+            let gate = (0..3).find(|@g| p.pos().near(Pos(GATE_X[g], GATE_Y), GATE_RANGE));
             if gate.map(|g| g as i32 + 1) != Some(p.h.selection) {
                 p.h.selection = 0;
             }

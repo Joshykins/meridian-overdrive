@@ -2,8 +2,11 @@
 // Health and damage use hundredths. Grades occupy the high nibble of each card.
 import root::catalog::*;
 const RATE: i32 = 30;
-const W: i32 = 1600;
-const H: i32 = 1120;
+// Keep the surveyed lots in place. The outer belt is open flanking airspace.
+const WEST: i32 = -240;
+const EAST: i32 = 1840;
+const NORTH: i32 = -160;
+const SOUTH: i32 = 1280;
 const HANGAR: i32 = 180;
 const LOG: i32 = 181;
 const MAP: i32 = 182;
@@ -264,6 +267,7 @@ const USE: i64 = 128;
 const HELD: i64 = 256;
 const CONFIRM: i64 = 512;
 const GATE_X: [i32; 3] = [400, 800, 1200];
+const GATE_RANGE:i32=94;
 const GATE_Y: i32 = 100;
 
 // The same surveyed shoreline is used by placement, the flight camera and Studio.

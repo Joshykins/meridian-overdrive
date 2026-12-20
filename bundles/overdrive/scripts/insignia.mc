@@ -55,7 +55,7 @@ fn insignia(ui: ~Ui, area: Rect, k: usize, hot: bool) {
     let o = Vec2::new(area.x + area.w * 0.5, area.mid_y());
     let radius = area.h * 0.31;
     let time = ui.time * 0.48 + k as f32 * 0.13;
-    ui.gradient_v(area, rgb(tone, if hot { 0.29 } else { 0.14 }), rgb(0x071322, 0.62));
+    engraving(ui, area, s, hot);
     let _clip = ui.clip_begin(area);
     for j in 0..24 {
         let phase = (j as f32 * 0.618 + time * 0.17).fract();
@@ -63,21 +63,18 @@ fn insignia(ui: ~Ui, area: Rect, k: usize, hot: bool) {
         let start = Vec2::new(area.x + area.w * u as f32 / 97., area.bottom() - phase * area.h);
         ui.stroke(start, start + Vec2::new(3., -7.), 1.2, rgb(tone, (phase * angles::PI).sin() * 0.36));
     }
-    for side in [-1., 1.] {
-        let color = if side < 0. { tone } else { PAINT[t] };
-        for j in 0..6 {
-            let offset = (j as f32 - 2.5) * radius * 0.27;
-            let a = o + Vec2::new(side * radius, offset * 0.65);
-            let b = o + Vec2::new(side * radius * (1.35 + 0.12 * (j % 2) as f32), offset);
-            ui.polyline(@[a, b, b + Vec2::new(side * area.w * 0.44, 0.)], 1., rgb(color, 0.22), false);
-            ui.dot(b, 2.2, rgb(color, 0.75));
-        }
-    }
     for j in (1..=6).rev() {
         ui.dot(o, radius * (0.95 + j as f32 * 0.13), rgb(tone, 0.055));
     }
     ui.dot(o, radius, rgb(0x08172a, 0.98));
     ring(ui, o, radius, other, 0.9);
+    let hex = [0, 1, 2, 3, 4, 5]
+        .map(|n| o + Vec2::from_angle(n as f32 * angles::TAU / 6. + angles::FRAC_PI_2) * radius * 1.38);
+    ui.polyline(@hex, 1.3, rgb(tone, if hot { 0.89 } else { 0.46 }), true);
+    for p in hex {
+        ui.diamond(p, if hot { 3.3 } else { 2. }, rgb(tone, 1.));
+    }
+
     for j in 0..3 {
         let a = time + angles::TAU * j as f32 / 3.;
         ui.arc(o, radius * 1.09, a, a + 1.8, 2., rgb(if j == 1 { PAINT[t] } else { tone }, 0.85));

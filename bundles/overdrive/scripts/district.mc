@@ -68,18 +68,7 @@ fn city_block(
     };
     let s = unit * 40.;
     let side = if v.x < 800 { 1. } else { -1. };
-    if matches(v.kind, 15 | 16 | 35 | 36) {
-        add(
-            if matches(v.kind, 15 | 35) { ((v.x + v.y) / 160 % 2) as usize } else { 2 },
-            0.,
-            0.,
-            heading,
-        );
-        add(7, s * 1.42, -s * 1.35, heading);
-        add(7, -s * 1.42, -s * 1.35, heading);
-        add(7, -s * 1.42, s * 1.35, heading);
-        add(7, s * 1.42, s * 1.35, heading);
-    } else if v.aux % 3 == 0 {
+    if v.aux % 3 == 0 {
         add(3, 0., 0., heading);
         add(7, side * s * 1.58, s * 0.94, heading);
         add(7, side * s * 1.58, -s * 0.94, heading);
@@ -88,5 +77,71 @@ fn city_block(
         add(4, -side * s, -s, heading);
         add(5, side * s, s, heading + angles::FRAC_PI_2);
         add(6, side * s, -s, heading);
+    }
+}
+
+// Broken ridges of jointed rock. The lean of each face carries the summit
+// inward. The smaller talus pieces break up the outline around the foot.
+fn ridge(out: ~List<canvas::Scenery>, q: Vec2, z: f32, r: f32, seed: i32, coast: usize) {
+    let phase = seed as f32 * 0.031;
+    let mut add = |name: literal, at: Vec2, h: f32, heading: f32, scale: f32| {
+        out.push(canvas::Scenery {
+            model: name.into(),
+            pos: at.extend(z + h * r).to_array(),
+            heading,
+            scale: r * scale,
+        });
+    };
+    let cliffs = [
+        "cliff_rock_e",
+        "cliff_rock_f",
+        "cliff_rock_g",
+        "cliff_rock_h",
+        "cliff_rock_i",
+        "cliff_rock_j",
+        "cliff_rock_k",
+        "cliff_rock_l",
+    ];
+    for n in 0..6 {
+        let a = phase + angles::TAU * n as f32 / 6.;
+        let d = Vec2::from_angle(a);
+        let height = 0.89 + 0.24 * (a * 2.4).cos();
+        add(
+            cliffs[((seed / 160 + n * 3) % 8) as usize],
+            q + d * (r * 0.54),
+            height * 0.42,
+            a,
+            height / 24.,
+        );
+        add(
+            "rock_large",
+            q + Vec2::from_angle(a + 0.42) * r * 0.68,
+            -0.08,
+            a + 1.,
+            0.059 + 0.013 * (3. * a).sin(),
+        );
+    }
+    // A broken crest above the folded cliff faces. Stagger the two summits
+    // along the strike, then fill only the sheltered slope with small trees.
+    let axis = Vec2::from_angle(phase);
+    add("rock_large", q - axis * r * 0.23, 0.42, phase, 0.099);
+    add("rock_large", q + axis * r * 0.19, 0.58, phase + 2., 0.085);
+    add("rock_slab", q + axis * r * 0.09, 0.84, phase + 0.82, 0.051);
+    for i in 0..17 {
+        let a = phase + i as f32 * 2.4;
+        let d = Vec2::from_angle(a);
+        let slope = 0.5 + 0.5 * (a * 4.23).sin();
+        let foot = q + d * r * (0.73 + 0.19 * slope);
+        add("rock_small", foot, -0.028, a, 0.041 + 0.024 * slope);
+        if coast < 6 && i % 3 != 0 && (a - phase).cos() < 0.52 {
+            let conifer = if coast == 0 {
+                "tree_palm"
+            } else if coast < 4 {
+                "tree_pine"
+            } else {
+                "tree_conifer"
+            };
+            add(conifer, foot + d.perp() * r * 0.062, -0.016, a, 0.022 + 0.026 * slope);
+        }
     }
 }

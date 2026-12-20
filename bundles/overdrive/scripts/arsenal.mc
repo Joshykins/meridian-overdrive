@@ -188,7 +188,7 @@ extend Sortie {
             0
         };
         let q = pos.go(if dash { p.direction } else { dir }, speed);
-        let q = Pos(q.0.clamp(20, W - 20), q.1.clamp(20, H - 20));
+        let q = Pos(q.0.clamp(WEST + 20, EAST - 20), q.1.clamp(NORTH + 20, SOUTH - 20));
         if !self.blocked(Pos(q.0, pos.1), true) {
             self.pilots[i].h.x = q.0;
         }
@@ -341,7 +341,7 @@ extend Sortie {
         let Some(c) = p.h.core(3) else {
             return;
         };
-        let q = p.orb(self.t);
+        let q = p.orb(self.t, @self.peaks);
         if p.drone > 0 {
             return;
         }

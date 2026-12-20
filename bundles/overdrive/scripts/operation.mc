@@ -118,7 +118,7 @@ extend Sortie {
         self.b.targets = 0;
         self.foes.clear();
         self.city.clear();
-        self.walls.clear();
+        self.peaks.clear();
         self.shots.clear();
         self.bolts.clear();
         self.fx.clear();
@@ -237,10 +237,10 @@ extend Sortie {
             occupied.push(q);
             self.spawn(kind, q, site.objective, site.requires.map(usize::from));
         }
-        for (j, (x, y, r)) in plan.terrain.into_iter().enumerate() {
+        for (x, y, _) in plan.terrain {
             let want = Pos(x, y);
             if let Some(q) = self.parcel(@occupied, want, want, -1) {
-                self.walls.push((q, r, j % 2 == 0));
+                self.peaks.push((q, 58));
                 occupied.push(q);
             }
         }
@@ -277,7 +277,13 @@ extend Sortie {
             if score >= low || used.iter().any(|p| p.near(q, 100)) {
                 continue;
             }
-            if self.foes.iter().any(|e| e.pos.near(q, e.r + if major { 100 } else { 58 })) {
+            // Leave room for the full patrol arc of a boat on the water.
+            if self.foes.iter().any(|e| {
+                e.pos.near(
+                    q,
+                    if kind == -1 && e.kind == BOAT { 150 } else { e.r + if major { 100 } else { 58 } },
+                )
+            }) {
                 continue;
             }
             best = Some(q);
@@ -316,11 +322,26 @@ extend Sortie {
         }
     }
     query blocked(p: Pos, air: bool) -> bool {
-        self.walls.iter().any(|@(c, r, tall)| {
-            (!air || tall)
-                && (p.0 - c.0).abs() <= r + if air { 14 } else { 0 }
-                && (p.1 - c.1).abs() <= r + if air { 14 } else { 0 }
-        })
+        self.peaks.iter().any(|@(c, r)| p.near(c, r + if air { 14 } else { 0 }))
+    }
+    // Slide around a rock even if an engineer's destination is on the far side.
+    query skirt(p: Pos, q: Pos, margin: i32) -> Pos {
+        let open = |v: Pos| {
+            (WEST + 55..EAST - 55).contains(@v.0)
+                && (NORTH + 55..SOUTH - 55).contains(@v.1)
+                && self.peaks.iter().all(|@(c, r)| !v.near(c, r + margin))
+        };
+        if open(q) {
+            return q;
+        }
+        let a = p.aim(q);
+        for turn in [8192, -8192, 16384, -16384] {
+            let step = p.go(a + turn, (p.0 - q.0).abs().max((p.1 - q.1).abs()));
+            if open(step) {
+                return step;
+            }
+        }
+        p
     }
     query shielded(j: usize) -> bool {
         self.foes[j].power.is_some_and(|k| self.foes[k].hp > 0)
@@ -350,7 +371,7 @@ extend Sortie {
                         ally.hp = (ally.hp + 20).min(ally.max);
                         self.link(pos, dest, 0x73ffb0);
                     } else {
-                        self.foes[j].pos = pos.go(pos.aim(dest), 4);
+                        self.foes[j].pos = self.skirt(pos, pos.go(pos.aim(dest), 4), 14);
                     }
                 }
                 continue;
@@ -400,19 +421,7 @@ extend Sortie {
                 } else {
                     pos.go(dir, speed)
                 };
-                if (55..W - 55).contains(@q.0)
-                    && (55..H - 55).contains(@q.1)
-                    && !self.blocked(q, true)
-                    && (kind != FREIGHT
-                        || (self.walls.iter().all(|w| {
-                            (q.0 - w.0 .0).abs() > w.1 + 30 || (q.1 - w.0 .1).abs() > w.1 + 30
-                        }) && self
-                            .city
-                            .iter()
-                            .all(|v| v.kind != 32 || (q.0 - v.x).abs() > 88 || (q.1 - v.y).abs() > 88)))
-                {
-                    self.foes[j].pos = q;
-                }
+                self.foes[j].pos = self.skirt(pos, q, if kind == FREIGHT { 30 } else { 14 });
             }
             let e = ~self.foes[j];
             if e.cd > 0 {
@@ -499,7 +508,7 @@ extend Sortie {
             }
             if self.b.age % (10 * RATE * 100 / self.pace) == 0 {
                 for j in 0..4 {
-                    self.spawn(PATROL, Pos(200 + 350 * j, 120), false, None);
+                    self.spawn(PATROL, Pos(-80 + 440 * j, NORTH + 85), false, None);
                 }
             }
             return false;
@@ -507,7 +516,12 @@ extend Sortie {
         if self.b.targets == 0 && self.waves > 0 {
             self.waves -= 1;
             for j in 0..4 {
-                self.spawn(if j == 0 { ACE } else { PATROL }, Pos(200 + 350 * j, 135), true, None);
+                self.spawn(
+                    if j == 0 { ACE } else { PATROL },
+                    Pos(-80 + 440 * j, NORTH + 95),
+                    true,
+                    None,
+                );
             }
             return false;
         }

@@ -5,9 +5,26 @@ fn sheet(ui: ~Ui, w: f32, h: f32) -> Rect {
         w.min(ui.size.x - 24.),
         h.min(ui.size.y - 24.),
     );
-    ui.fill(Rect::new(0., 0., ui.size.x, ui.size.y), rgb(0x020811, 0.72));
-    ui.fill_cut(r, 14., rgb(DARK, 0.98));
-    ui.hline(r.x + 14., r.y, r.w - 28., rgb(BLUE, 0.8));
+    let full = Rect::new(0., 0., ui.size.x, ui.size.y);
+    ui.fill(full, rgb(0x020811, 0.84));
+    foil(ui, full, BLUE, 0.027);
+    ui.fill_cut(r, 18., rgb(0x477396, 0.86));
+    ui.fill_cut(r.inset(1.5), 17., rgb(0x06111e, 1.));
+    ui.bevel(r, 18., 0.42);
+    ui.gradient_v(r.inset(7.), rgb(0x224260, 0.34), rgb(0x040914, 0.41));
+    foil(ui, r.inset(11.), BLUE, 0.014);
+    for i in 0..(r.w / 47.) as i32 {
+        ui.vline(r.x + 18. + i as f32 * 47., r.y + 14., r.h - 28., rgb(BLUE, 0.028));
+    }
+    for i in 0..(r.h / 47.) as i32 {
+        ui.hline(r.x + 14., r.y + 18. + i as f32 * 47., r.w - 28., rgb(BLUE, 0.028));
+    }
+    for i in 0..3 {
+        let p = Vec2::new(r.x + 28. + i as f32 * 13., r.y + 4.);
+        ui.stroke(p, p + Vec2::new(-6., 7.), 5., rgb(BLUE, 0.85 - i as f32 * 0.19));
+    }
+    ui.hline(r.x + 63., r.y + 7., r.w * 0.3, rgb(BLUE, 0.6));
+    ui.hline(r.right() - r.w * 0.3 - 21., r.bottom() - 7., r.w * 0.3, rgb(BLUE, 0.6));
     r.inset(22.)
 }
 fn button(ui: ~Ui, n: usize, r: Rect, label: @str, on: bool) -> bool {
@@ -192,11 +209,17 @@ extend Deck {
         let kind = h.menu - 1;
         let title = REWARDS[kind as usize];
         let r = sheet(ui, 1180., 683.);
-        let color = if kind < 9 { PAINT[kind as usize] } else { GOLD };
+        let color = reward_color(kind as usize);
         let short = r.h < 520.;
         let top = if short { 58. } else { 93. };
         if kind < 9 {
             let s = kind as usize;
+            banner(ui, Rect::new(r.x, r.y, r.w, top), s);
+            let center = Vec2::new(r.x + top * 0.5 + 10., r.y + top * 0.47);
+            for i in 0..3 {
+                let a = ui.time * 0.33 + angles::TAU * i as f32 / 3.;
+                ui.arc(center, top * 0.43, a, a + 1.72, 1.7, rgb(color, 0.73));
+            }
             ui.unit_showcase(
                 0,
                 PATRONS[s],
@@ -243,7 +266,9 @@ extend Deck {
             let mut ok = true;
             let mut label = "Install".to_owned();
             let mut tint = color;
-            ui.fill_cut(a, 12., rgb(if hot { 0x193144 } else { 0x101e2d }, 1.));
+            ui.fill_cut(a, 12., rgb(if hot { 0x142942 } else { 0x0c1928 }, 1.));
+            ui.bevel(a, 12., 0.56);
+            foil(ui, a.inset(6.), color, 0.024);
             if kind == 17 {
                 let n = [13, 10, 18][j];
                 let cost = PRICES[j];
@@ -301,6 +326,17 @@ extend Deck {
                     @format("{giver}   /   {}", slot(k)),
                 );
                 ui.label_right(a.right() - 18., y, pen::CAPTION.tone(INK[grade]), GRADES[grade]);
+                let edge = a.y + art + 2.;
+                ui.hline(a.x + 2., edge, a.w - 4., rgb(tint, 0.38));
+                for rank in 0..=grade {
+                    ui.diamond(
+                        Vec2::new(a.right() - 22. - rank as f32 * 13., edge),
+                        5.,
+                        rgb(INK[grade], 1.),
+                    );
+                }
+                ui.gradient_h(Rect::new(x - 8., y + 17., w + 16., 40.), rgb(tint, 0.069), rgb(tint, 0.));
+
                 ui.label_fit_left(x, y + 36., w, pen::TITLE, card.name);
                 prose(ui, Rect::new(x, y + 65., w, 84.), card.text, WHITE);
                 let (mut note, mut detail) = route_note(h, k);
@@ -333,6 +369,9 @@ extend Deck {
                 }
             }
             ui.hline(a.x + 11., a.y, a.w - 22., rgb(tint, 0.9));
+            for side in [a.x + 1., a.right() - 1.] {
+                ui.vline(side, a.y + 10., a.h - 21., rgb(tint, if hot { 0.82 } else { 0.19 }));
+            }
             if hot {
                 ui.brackets(a, 18., rgb(tint, 1.));
             }
@@ -351,6 +390,10 @@ extend Deck {
                     },
                 ),
             );
+            ui.bevel(btn, 6., 0.52);
+            if hot {
+                foil(ui, btn.inset(4.), DARK, 0.23);
+            }
             ui.label_fit(
                 btn.x + btn.w * 0.5,
                 btn.mid_y(),
@@ -384,7 +427,7 @@ extend Deck {
             r.bottom() - 24.,
             r.w - 240.,
             pen::BODY_DIM,
-            "Hold Tab   /   Boon collection and unlock requirements",
+            "Hold Tab   /   Flight log and unlock paths",
         );
     }
     update inspect(ui: ~Ui) {
@@ -392,7 +435,10 @@ extend Deck {
         let r = sheet(ui, 1220., 800.);
         let s = self.tree;
         let own = (0..171).filter(|@k| h.has(k)).count();
-        ui.label(r.x, r.y + 21., pen::TITLE, "Boon collection");
+        banner(ui, Rect::new(r.x, r.y, r.w, 46.), s);
+        crest(ui, s, Vec2::new(r.x + 25., r.y + 21.), 43., 1.);
+        ui.label(r.x + 59., r.y + 21., pen::TITLE, "Flight log");
+        ui.label(r.x + 217., r.y + 21., pen::OVERLINE.tone(PAINT[s]), "BOON COLLECTION");
         ui.label_right(
             r.right(),
             r.y + 19.,
@@ -404,7 +450,23 @@ extend Deck {
             let rect = slots.grid(4, 1, n, 8.);
             let core = h.core(n);
             let tint = core.map_or(0x7792a7, |k| PAINT[k / 15]);
-            ui.fill_cut(rect, 6., rgb(tint, 0.10));
+            ui.fill_cut(rect, 6., rgb(0x091424, 0.95));
+            ui.gradient_h(
+                rect.inset(2.),
+                rgb(tint, if core.is_some() { 0.16 } else { 0.056 }),
+                rgb(tint, 0.01),
+            );
+            ui.bevel(rect, 6., 0.48);
+            if let Some(c) = core {
+                boon_art::sigil::draw(
+                    ui,
+                    Vec2::new(rect.right() - 27., rect.mid_y()),
+                    18.,
+                    icon(c),
+                    tint,
+                    ui.time,
+                );
+            }
             ui.vline(rect.x + 2., rect.y + 5., rect.h - 10., rgb(tint, 0.85));
             ui.label(
                 rect.x + 12.,
@@ -415,7 +477,7 @@ extend Deck {
             ui.label_fit_left(
                 rect.x + 12.,
                 rect.y + 33.,
-                rect.w - 23.,
+                rect.w - 53.,
                 pen::VALUE,
                 core.map_or("Empty", |k| CARDS[k].name),
             );
@@ -431,9 +493,14 @@ extend Deck {
             let rect = tabs.grid(9, 1, k, 4.);
             let hot = rect.contains(ui.cursor);
             let active = k == s;
+            ui.fill_cut(rect, 6., rgb(0x081323, 0.87));
+            ui.hline(rect.x + 6., rect.y, rect.w - 12., rgb(PAINT[k], 0.48));
             if active || hot {
                 ui.fill_cut(rect, 5., rgb(PAINT[k], if active { 0.23 } else { 0.11 }));
                 ui.hline(rect.x, rect.bottom() - 1., rect.w, rgb(PAINT[k], 1.));
+            }
+            if active {
+                foil(ui, rect.inset(4.), PAINT[k], 0.14);
             }
             ui.label_fit(
                 rect.x + rect.w * 0.5,
@@ -478,32 +545,56 @@ extend Deck {
                     0x91a7bb
                 };
                 let hot = a.contains(ui.cursor) || self.detail == c;
-                ui.fill_cut(
-                    a,
-                    5.,
+                let edge = if owned { GOLD } else { PAINT[s] };
+                ui.fill_cut(a, 7., rgb(0x071421, 0.97));
+                ui.gradient_h(
+                    a.inset(2.),
                     rgb(
                         tint,
                         if hot {
-                            0.22
+                            0.19
                         } else if owned {
-                            0.14
+                            0.15
+                        } else if ready {
+                            0.09
                         } else {
-                            0.065
+                            0.031
                         },
                     ),
+                    rgb(tint, 0.009),
                 );
+                ui.bevel(a, 7., if hot { 0.68 } else { 0.27 });
                 if hot {
-                    ui.brackets(a, 9., rgb(tint, 1.));
+                    ui.brackets(a, 10., rgb(edge, 1.));
                 }
-                let center = Vec2::new(a.x + 13., a.mid_y());
+                if j == 3 {
+                    foil(ui, a.inset(3.), GOLD, 0.12);
+                }
+                let center = Vec2::new(a.x + 19., a.mid_y());
                 if owned {
-                    ui.diamond(center, 5., rgb(GOLD, 1.));
+                    ui.diamond(center, 8., rgb(GOLD, 1.));
+                    ui.diamond(center, 3., rgb(DARK, 1.));
+                    ui.hline(a.x + 9., a.bottom() - 2., a.w - 18., rgb(GOLD, 0.93));
                 } else if ready {
-                    ring(ui, center, 3., tint, 1.);
+                    ring(ui, center, 5.6, tint, 0.98);
+                    ui.dot(center, 2., rgb(tint, 0.73));
                 } else {
-                    ui.stroke(center - Vec2::X * 3., center + Vec2::X * 3., 2., rgb(tint, 0.67));
+                    ui.arc(center - Vec2::Y, 4., angles::PI, angles::TAU, 1.6, rgb(tint, 0.78));
+                    ui.fill_cut(Rect::new(center.x - 6., center.y - 1., 12., 8.), 2., rgb(tint, 0.84));
+                    ui.dot(center + Vec2::Y * 2., 1.6, rgb(DARK, 0.99));
                 }
-                ui.label_fit_left(a.x + 25., a.mid_y(), a.w - 32., pen::BODY.tone(tint), CARDS[c].name);
+                if j == 4 {
+                    let [a0, b0] = CARDS[c].owners;
+                    let partner = if s == a0 { b0 } else { a0 };
+                    ui.vline(a.right() - 5., a.y + 9., a.h - 18., rgb(PAINT[partner], 0.85));
+                }
+                ui.label_fit_left(
+                    a.x + 35.,
+                    a.mid_y(),
+                    a.w - 45.,
+                    pen::BODY.tone(if hot { WHITE } else { tint }),
+                    CARDS[c].name,
+                );
                 if a.contains(ui.cursor) || ui.interact(id("read-card", c), a, true).clicked {
                     self.detail = c;
                 }
@@ -516,6 +607,10 @@ extend Deck {
         let tint = PAINT[s];
         let level = h.level(k);
         let art = (grid.h * 0.31).min(158.);
+        let detail = Rect::new(x - 10., grid.y - 4., w + 17., grid.h + 6.);
+        ui.fill_cut(detail, 11., rgb(0x071424, 0.96));
+        ui.bevel(detail, 11., 0.52);
+        ui.gradient_v(detail.inset(5.), rgb(tint, 0.061), rgb(tint, 0.));
         insignia(ui, Rect::new(x, grid.y, w, art), k, true);
         let y = grid.y + art + 26.;
         let [a, b] = card.owners;
@@ -558,7 +653,7 @@ extend Deck {
             r.x,
             r.bottom() - 10.,
             pen::CAPTION_DIM,
-            "Gold   /   Installed          Ring   /   Eligible          Dash   /   Locked",
+            "Gold   /   Installed          Ring   /   Eligible          Padlock   /   Requires more boons",
         );
         let mods = (0..3)
             .filter(|@n| h.fitted(n))

@@ -2,7 +2,7 @@
 // in the view only. Every hit, clear, draft and gate goes through the guest.
 extend Deck {
     query recording() -> bool {
-        matches(self.stage.as_str(), "siege" | "duel" | "carillon" | "casimir")
+        matches(self.stage.as_str(), "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
     }
     update shot_list(ui: ~Ui) -> bool {
         if !self.recording() {
@@ -26,8 +26,8 @@ extend Deck {
         }
         if self.took != 0 && self.tick >= self.took + 10 && self.held < 112 {
             self.held += 1;
-            self.tree = 3;
-            self.detail = if self.held < 69 { h.offers[1].max(0) as usize } else { 59 };
+            self.tree = h.offers[1].max(0) as usize / 15;
+            self.detail = if self.held < 69 { h.offers[1].max(0) as usize } else { self.tree * 15 + 14 };
             return true;
         }
         false
@@ -53,6 +53,20 @@ extend Deck {
             if t > self.took + 90 {
                 keys |= USE;
             }
+        } else if self.stage == "perimeter" {
+            if t < 32 {
+                keys |= 8;
+            } else if t < 137 {
+                keys |= 1;
+            } else if t < 190 {
+                keys |= 4;
+            } else {
+                keys |= 2;
+            }
+            if t == 45 {
+                keys |= ROLL;
+            }
+            aim = (400, 560);
         } else if self.stage == "duel" {
             if h.y > 805 {
                 keys |= 4;

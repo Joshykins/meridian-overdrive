@@ -26,8 +26,7 @@ fn check_profile() -> HostResult<()> {
     }
     Ok(())
 }
-// Follow the perimeter of a generated high-rise, cross a low roof,
-// then shoot the hangar from the lane beside it.
+// Walk the full collision perimeter, fly over the city and fire on a hangar.
 fn detour(seed: u32) {
     let mut s = Box::new(Sortie { seed, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
@@ -35,10 +34,11 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let wall = s.walls.iter().find(|w| w.2).unwrap().0;
-    let low = s.walls.iter().find(|w| !w.2).unwrap().0;
+    let wall = s.peaks[0].0;
+    let city = s.city.iter().find(|v| v.kind == 32).unwrap();
+    let low = Pos(city.x, city.y);
     assert(s.blocked(wall, true) && s.blocked(wall, false));
-    assert(!s.blocked(low, true) && s.blocked(low, false));
+    assert(!s.blocked(low, true) && !s.blocked(low, false));
     let p = ~s.pilots[0];
     p.h.x = wall.0 - 80;
     p.h.y = wall.1;
@@ -59,20 +59,70 @@ fn detour(seed: u32) {
     assert(s.pilots[0].pos() == Pos(low.0 + 80, low.1));
     let j = s.foes.iter().position(|e| e.kind == HANGAR_PAD).unwrap();
     let aim = s.foes[j].pos;
+    // The neighbouring lot can itself be a peak. Approach along the
+    // diagonal corridor between lots instead of spawning in that peak.
     let p = ~s.pilots[0];
-    p.h.x = aim.0;
-    p.h.y = aim.1 + 160;
+    p.h.x = aim.0 + 80;
+    p.h.y = aim.1 + 120;
     p.input.value = CONFIRM | 4;
     for _ in 0..4 {
         s.fly(0);
     }
     let q = s.pilots[0].pos();
-    assert(q == Pos(aim.0, aim.1 + 120));
+    assert(q == Pos(aim.0 + 80, aim.1 + 80));
     s.launch(0, ATTACK, q, q.aim(aim), 48, 23, 10, 45, 60, false);
     for _ in 0..5 {
         s.firearms();
     }
     assert(s.foes[j].hp < s.foes[j].max);
+}
+fn cover() {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, x: 710, y: 400, ..Default::default() },
+        ..Default::default()
+    });
+    let ridge = Pos(800, 400);
+    s.peaks.push((ridge, 58));
+    s.pilots[0].input.value = CONFIRM | ROLL | 2;
+    for _ in 0..6 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].h.x < 728);
+    assert(!s.blocked(s.pilots[0].orb(0, @s.peaks), false));
+    for peaks in [true, false] {
+        if !peaks {
+            s.peaks.clear();
+            s.city.push(ridge.glyph(32, 0, 0));
+        }
+        s.launch(0, ATTACK, Pos(690, 400), 0, 48, 20, 9, 30, 60, false);
+        s.shots.push(Round {
+            pos: Pos(910, 400),
+            a: 32768,
+            speed: 14,
+            power: 200,
+            source: 0,
+            grazed: 0,
+        });
+        for _ in 0..9 {
+            s.firearms();
+            s.incoming();
+        }
+        assert(s.bolts.is_empty() == peaks && s.shots.is_empty() == peaks);
+    }
+    for (x, y, dir, end) in [
+        (WEST + 26, 100, 1, Pos(WEST + 20, 100)),
+        (EAST - 26, 100, 2, Pos(EAST - 20, 100)),
+        (50, NORTH + 26, 4, Pos(50, NORTH + 20)),
+        (50, SOUTH - 26, 8, Pos(50, SOUTH - 20)),
+    ] {
+        let p = ~s.pilots[0];
+        p.h.x = x;
+        p.h.y = y;
+        p.input.value = CONFIRM | dir;
+        s.fly(0);
+        assert(s.pilots[0].pos() == end && end.inside());
+    }
 }
 fn survey(n: i32) {
     let mut s = Box::new(Sortie {
@@ -93,15 +143,22 @@ fn survey(n: i32) {
             let q = e.pos;
             assert(coast[(q.1 / 160 - 1) as usize].as_bytes()[(q.0 / 160) as usize] != 46);
             assert(s.city.iter().any(|v| v.kind == 34 && v.x == q.0 && v.y == q.1));
-            assert(s.walls.iter().all(|w| !q.near(w.0, e.r + w.1)));
+            assert(s.peaks.iter().all(|w| !q.near(w.0, e.r + w.1)));
             pads += 1;
         }
     }
-    let walls = s.walls.len();
+    let peaks = s.peaks.clone();
+    for @(q, r) in @peaks {
+        assert(s.blocked(q, true) && s.blocked(q, false));
+        assert(!s.blocked(Pos(q.0 + r + 1, q.1), false));
+        assert(GATE_X.iter().all(|@x| !q.near(Pos(x, GATE_Y), r + 72)));
+    }
+    for v in s.city.iter().filter(|v| v.kind == 32) {
+        assert(!s.blocked(Pos(v.x, v.y), true) && !s.blocked(Pos(v.x, v.y), false));
+    }
     s.clear();
-    assert(s.walls.is_empty());
+    assert(s.peaks == peaks);
     assert(s.city.iter().filter(|v| v.kind == 34).count() == pads);
-    assert(s.city.iter().filter(|v| matches(v.kind, 35 | 36)).count() == walls);
 }
 // Drive real input edges in a clean, unmodified airframe.
 fn flight_inputs(craft: i32) {
@@ -258,7 +315,7 @@ extend Sortie {
         self.pilots[0].h = h;
         self.bolts.clear();
         self.foes.clear();
-        self.walls.clear();
+        self.peaks.clear();
         let q = Pos(600, 400);
         self.spawn(CAPITAL, q, true, None);
         let before = self.foes[0].hp;
@@ -412,7 +469,7 @@ extend Sortie {
         assert(self.pilots[0].h.level(0) == 18 && self.pilots[0].h.stat(0, 25, 10) == 45);
         self.bolts.clear();
         self.foes.clear();
-        self.walls.clear();
+        self.peaks.clear();
         self.spawn(CAPITAL, Pos(800, 500), true, None);
         self.pilots[0].h.cards = Default::default();
         self.pilots[0].h.craft = 2;
@@ -451,6 +508,7 @@ extend Sortie {
         }
         if self.t == 7 {
             rejoin_vote();
+            cover();
         }
         if (10..139).contains(@self.t) && self.t != 90 {
             survey(self.t - 10 - i32::from(self.t > 90));

@@ -63,6 +63,7 @@ extend Deck {
         cam.distance = cam.projection_scale() * unit / (self.zoom * self.scale).max(0.01);
         cam.focus = at(self.focus).extend(plane);
         let mut edits = List::new();
+        let mut scenery = List::new();
         for v in @self.objects {
             let q = at(Vec2::new(v.x as f32, v.y as f32));
             if v.kind == 34 {
@@ -79,9 +80,14 @@ extend Deck {
                 }
                 continue;
             }
-            if matches(v.kind, 15 | 16 | 32 | 35 | 36) {
+            if v.kind == 15 {
+                let level = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water);
+                ridge(~scenery, q, level, v.r as f32 * unit, v.x + 3 * v.y, coast);
+                continue;
+            }
+            if v.kind == 32 {
                 let level = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size)));
-                if level > water || v.kind != 32 {
+                if level > water {
                     city_block(
                         ~frame,
                         book,
@@ -223,6 +229,7 @@ extend Deck {
         }
         self.drawn_tick = self.tick;
         call::<()>(Request::Relief(edits));
+        call::<()>(Request::Scenery(scenery));
         canvas::submit(Submission { camera: cam, time, frame: Some(frame) });
         Ok(())
     }
@@ -231,9 +238,11 @@ extend Deck {
         let z = self.zoom;
         let h = self.pilots[self.local];
         let at = |x, y| self.point(x, y, size);
-        let lo = at(0, 0);
-        let hi = at(W, H);
-        ui.polyline(@[lo, Vec2::new(hi.x, lo.y), hi, Vec2::new(lo.x, hi.y)], 2., rgb(BLUE, 0.65), true);
+        let lo = at(WEST, NORTH);
+        let hi = at(EAST, SOUTH);
+        if h.menu == 0 {
+            perimeter(ui, lo, hi, at(h.x, h.y));
+        }
         for v in @self.objects {
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
@@ -284,20 +293,7 @@ extend Deck {
                         }
                     }
                 }
-                15 | 16 => {
-                    // Paired obstruction lights and short illuminated roof edges.
-                    let near = h.x.abs_diff(v.x) < 210 && h.y.abs_diff(v.y) < 210;
-                    let glow = if near || self.map.phase == PREVIEW { 0.98 } else { 0.64 };
-                    for i in 0..4 {
-                        let a = angles::FRAC_PI_2 * i as f32;
-                        let d = Vec2::from_angle(a);
-                        let tip = q + (d + d.perp()) * r;
-                        let marks = [tip - d * (r * 0.44), tip, tip - d.perp() * (r * 0.44)];
-                        ui.polyline(@marks, 4., rgb(DARK, 0.66), false);
-                        ui.polyline(@marks, 2., rgb(v.tint, glow), false);
-                        ui.dot(tip, 3., rgb(v.tint, glow));
-                    }
-                }
+                15 => mountain(ui, q, r, q.distance(at(h.x, h.y)) < r + 110. * z),
                 17 => {
                     let p = self.pilots[v.id as usize];
                     if p.hp > 0 {
@@ -429,47 +425,11 @@ extend Deck {
             return;
         }
         if matches(b.phase, EXITS | STORE) {
-            for j in 0..3 {
-                let q = at(GATE_X[j], GATE_Y);
-                let votes = self.pilots.iter().filter(|p| p.selection == j as i32 + 1).count();
-                ring(ui, q, 90. * z, if votes > 0 { GOLD } else { BLUE }, 0.9);
-                ui.fill_cut(Rect::new(q.x - 93., q.y - 26., 186., 54.), 8., rgb(DARK, 0.94));
-                ui.label_centred(q.x, q.y - 9., pen::ITEM.tone(GOLD), REWARDS[b.gates[j] as usize]);
-                ui.label_centred(
-                    q.x,
-                    q.y + 13.,
-                    pen::CAPTION_TEXT,
-                    @format(
-                        "{}{}",
-                        if b.room == 28 {
-                            ["West", "Centre", "East"][j]
-                        } else {
-                            MISSIONS[b.routes[j] as usize]
-                        },
-                        if self.pilots.len() > 1 {
-                            format("    ·    {} ready", votes)
-                        } else {
-                            String::new()
-                        },
-                    ),
-                );
-            }
-            ui.label_centred(
-                size.x / 2.,
-                size.y / 2.,
-                pen::ITEM,
-                if b.phase == STORE {
-                    "E   /   Market"
-                } else if self.pilots.len() > 1 {
-                    "Gather at one gate  ·  E to confirm"
-                } else {
-                    "Fly to a gate   ·   E to confirm"
-                },
-            );
+            self.exits(ui);
         }
         let cx = size.x * 0.5;
         let w = (size.x * 0.24).min(358.);
-        let gold = if b.reward < 9 { PAINT[b.reward as usize] } else { GOLD };
+        let gold = reward_color(b.reward as usize);
         ui.fill_cut(Rect::new(12., 12., w, 66.), 10., rgb(DARK, 0.94));
         ui.vline(16., 22., 45., rgb(gold, 1.));
         ui.label_fit_left(
@@ -556,7 +516,7 @@ extend Deck {
             if b.mission == 9 {
                 "Destroy the guns to thin the barrage"
             } else {
-                "Amber blocks flight   ·   Blue stops shots"
+                "Mountains block flight and fire"
             },
         );
         if b.phase == FLIGHT && b.room == 0 && b.age < 135 {
@@ -636,7 +596,7 @@ extend Deck {
             y + 42.,
             w - 24.,
             pen::VALUE,
-            @format("{info}    ·    Tab  Collection"),
+            @format("{info}    ·    Tab  Flight log"),
         );
     }
 }

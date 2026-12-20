@@ -207,7 +207,10 @@ extend Sortie {
                 let q = p.pos();
                 let mut caught = p.h.dome > 0 && !old.near(q, 128) && s.pos.near(q, 128);
                 if p.h.has(CONVOY) {
-                    if p.h.has(HIVE_QUEEN) && p.drone_guard == 0 && s.pos.near(p.orb(self.t), 20) {
+                    if p.h.has(HIVE_QUEEN)
+                        && p.drone_guard == 0
+                        && s.pos.near(p.orb(self.t, @self.peaks), 20)
+                    {
                         p.drone_guard = 60;
                         caught = true;
                     } else if let Some(v) =
