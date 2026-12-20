@@ -26,8 +26,8 @@ fn check_profile() -> HostResult<()> {
     }
     Ok(())
 }
-// Two seeds where a straight approach collides with a ridge. Follow the
-// same detours as the input replay, then fire a rail shot at the hangar.
+// Follow the perimeter of a generated high-rise, cross a low roof,
+// then shoot the hangar from the lane beside it.
 fn detour(seed: u32) {
     let mut s = Box::new(Sortie { seed, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
@@ -35,30 +35,73 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let (start, wall, leg1, leg2) = if seed == 117 {
-        (Pos(1210, 630), Pos(1200, 560), (1, 10), (4, 14))
-    } else {
-        (Pos(812, 732), Pos(880, 720), (8, 12), (2, 40))
-    };
-    assert(s.blocked(wall, true));
+    let wall = s.walls.iter().find(|w| w.2).unwrap().0;
+    let low = s.walls.iter().find(|w| !w.2).unwrap().0;
+    assert(s.blocked(wall, true) && s.blocked(wall, false));
+    assert(!s.blocked(low, true) && s.blocked(low, false));
     let p = ~s.pilots[0];
-    p.h.x = start.0;
-    p.h.y = start.1;
-    for (key, n) in [leg1, leg2] {
+    p.h.x = wall.0 - 80;
+    p.h.y = wall.1;
+    for (key, n) in [(4, 8), (2, 16), (8, 8)] {
         for _ in 0..n {
             s.pilots[0].input.value = CONFIRM | key;
             s.fly(0);
         }
     }
+    assert(s.pilots[0].pos() == Pos(wall.0 + 80, wall.1));
+    let p = ~s.pilots[0];
+    p.h.x = low.0 - 80;
+    p.h.y = low.1;
+    p.input.value = CONFIRM | 2;
+    for _ in 0..16 {
+        s.fly(0);
+    }
+    assert(s.pilots[0].pos() == Pos(low.0 + 80, low.1));
     let j = s.foes.iter().position(|e| e.kind == HANGAR_PAD).unwrap();
     let aim = s.foes[j].pos;
+    let p = ~s.pilots[0];
+    p.h.x = aim.0;
+    p.h.y = aim.1 + 160;
+    p.input.value = CONFIRM | 4;
+    for _ in 0..4 {
+        s.fly(0);
+    }
     let q = s.pilots[0].pos();
-    assert(q.near(aim, 170));
+    assert(q == Pos(aim.0, aim.1 + 120));
     s.launch(0, ATTACK, q, q.aim(aim), 48, 23, 10, 45, 60, false);
     for _ in 0..5 {
         s.firearms();
     }
     assert(s.foes[j].hp < s.foes[j].max);
+}
+fn survey(n: i32) {
+    let mut s = Box::new(Sortie {
+        seed: (n * 701 + 227) as u32,
+        difficulty: 100,
+        pace: 100,
+        budget: 160,
+        ..Default::default()
+    });
+    s.pilots.push(Pilot::default());
+    s.b.room = [0, 1, 8, 9, 16, 17, 24, 25][(n / 8 % 8) as usize];
+    s.enter(n % 8, 19);
+    let coast = @COAST[s.b.coast()];
+    assert(!s.blocked(s.pilots[0].pos(), true));
+    let mut pads = 0;
+    for e in @s.foes {
+        if matches(e.kind, 0..=4 | REACTOR) {
+            let q = e.pos;
+            assert(coast[(q.1 / 160 - 1) as usize].as_bytes()[(q.0 / 160) as usize] != 46);
+            assert(s.city.iter().any(|v| v.kind == 34 && v.x == q.0 && v.y == q.1));
+            assert(s.walls.iter().all(|w| !q.near(w.0, e.r + w.1)));
+            pads += 1;
+        }
+    }
+    let walls = s.walls.len();
+    s.clear();
+    assert(s.walls.is_empty());
+    assert(s.city.iter().filter(|v| v.kind == 34).count() == pads);
+    assert(s.city.iter().filter(|v| matches(v.kind, 35 | 36)).count() == walls);
 }
 // Drive real input edges in a clean, unmodified airframe.
 fn flight_inputs(craft: i32) {
@@ -90,6 +133,16 @@ fn flight_inputs(craft: i32) {
     assert(s.bolts.len() == [9, 1, 8][craft as usize]);
     assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
     assert(s.pilots[0].h.charge == 0);
+    if craft == 2 {
+        assert(s.bolts[0].target != s.bolts[1].target);
+        for _ in 0..4 {
+            s.firearms();
+        }
+        assert(s.bolts.len() == 8);
+        for (i, b) in s.bolts.iter().enumerate() {
+            assert(s.bolts[..i].iter().all(|other| other.pos != b.pos));
+        }
+    }
     s.bolts.clear();
     s.pilots[0].cooldown = 0;
     if craft == 0 {
@@ -398,6 +451,9 @@ extend Sortie {
         }
         if self.t == 7 {
             rejoin_vote();
+        }
+        if (10..139).contains(@self.t) && self.t != 90 {
+            survey(self.t - 10 - i32::from(self.t > 90));
         }
         if self.t >= 870 {
             if self.t == 870 {

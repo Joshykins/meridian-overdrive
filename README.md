@@ -20,7 +20,7 @@ Amber obstacles block flight and shots. Blue low cover stops shots. Follow cyan 
 
 Fly through 30 destinations across Reef, Mesa, Glacier and Caldera. The regional bosses are at 8, 15, 23 and 30. After a clear, fly to a gate and press **E**. Read both the mission and its reward. You earn that reward on completing the next objective. The last three approaches choose where you start the finale and each offers Salvage.
 
-[Nine sponsors](docs/SPONSORS.md) offer 135 cards and 36 shared Duos. Pick one of the three offers. Gold in the flight log means installed, blue means eligible and grey means locked. A prerequisite puts the card into the offer pool. Attack, Special, Dash and automatic Drone each have one core slot. Read the swap and its effect on future offers before replacing a core. Passives, supports, Legendaries and Duos have no slots.
+[Nine sponsors](docs/SPONSORS.md) offer 135 cards and 36 shared Duos. Pick one of the three offers. In the **Tab** collection, gold diamonds mark installed cards, coloured rings mark eligible cards and grey dashes mark locked cards. Select a sponsor or an occupied slot, then hover over a card to see its effect and unlock path. A prerequisite puts the card into the offer pool. Attack, Special, Dash and automatic Drone each have one core slot. Read the swap and its effect on future offers before replacing a core. Passives, supports, Legendaries and Duos have no slots.
 
 Calibration Kits raise one of up to three installed, scalable cards to level 2 or 3. Promotions advance Common → Rare → Epic → Heroic while keeping the level. Weapon mods change the selected aircraft for this run. Spend Credits at a dock. Each pilot has separate stock and can reopen the counter with **E**. Unspent Credits expire.
 
@@ -47,6 +47,8 @@ Open **Test Range → Bundle → Overview** on Skyline, then open the complete p
 
 The editable [scripts](bundles/overdrive/scripts) own both guests. The [catalog](bundles/overdrive/scripts/catalog.mc) lists every effect, sponsor and prerequisite. Each gate requires one installed card from each populated group. The shared [protocol](bundles/overdrive/scripts/theatre.mc) contains prices, rank limits and tuning. [Rewards](bundles/overdrive/scripts/rewards.mc) sets card weights and route odds. [Operations](bundles/overdrive/scripts/operation.mc) defines encounter budgets, placement tags, production limits, terrain, timers and patterns. Use [the cockpit](bundles/overdrive/scripts/canvas/cockpit.mc) for input, the camera and session flow. The historical Rust guests and old boon guide are reference material.
 
+The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The seed selects a faction, linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes. Only structures with amber or blue corner markers provide cover.
+
 ### Try a visual campaign
 
 [Cloudbreak](playable/cloudbreak.mcbndl) uses the same gameplay and view modules. Its [visual document](bundles/cloudbreak/overrides/mode.ron) supplies a patrol, a choice of guardians, custom HUD buttons and a permanent reward. Open this package in the editor to change the campaign. The [project](bundles/cloudbreak) depends on Overdrive. Its two overrides add the campaign and change three localized strings. `./build.sh` builds both games. Use `./scripts/build-cloudbreak.sh` to build just Cloudbreak.
@@ -70,6 +72,33 @@ The ignored local link supplies the SDK and game data. If you already have compa
 Run `tests/check.sh` after building. It compiles the [scenario checks](tests/scenarios.mc) into a disposable package and runs two independent copies for 900 ticks at one and four seats. It compares records every tick, performs profile operations on only one peer, checks the catalog, rank costs, effects, shops, pickup and clear idempotence, revives and gate agreement, and accelerates objective completion through all 30 destinations. The shipped bundles exclude the test entry points. The route check does not measure run time or difficulty.
 
 For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/target/official"` and `MERIDIAN_ARCADE_STAGE=overdrive/flight` on the client, then pass `--ui arcade --size 1440x900 --screenshot flight.png`. Stages `reef`, `mesa`, `boss` and `studio` show alternative scenes. Set `MERIDIAN_UI_FRAMES` to an empty directory to capture 30 frames at 10 fps.
+
+### Record a playtest
+
+After building, run `tests/record.sh` from this checkout. It applies [a scripted pilot](tests/reel.mc) to a temporary copy of the view and leaves the gameplay guest and downloadable builds alone. Use these stages with the companion engine. The inputs assume seed 111 and default tuning. The boss and fighter clips start directly in their respective rooms.
+
+| Stage | Steps | Expected sequence |
+| --- | ---: | --- |
+| siege | 555 | Shrike attacks both banks, chooses a Verdict boon, opens the collection and follows the weapon mod gate |
+| carillon | 205 | Pilum launches seekers during a Mesa intercept |
+| casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
+| duel | 795 | Shrike fights Dominion in Reef |
+
+From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
+
+```bash
+stage=siege
+steps=555
+frames=$(mktemp -d "$PWD/target/$stage.XXXXXX")
+export MERIDIAN_DEV=1 MERIDIAN_UI_QUICK=1 MERIDIAN_UI_STRIDE=1
+export MERIDIAN_OFFICIAL_BUNDLES="$(wslpath -w "$PWD/target/reel/official")"
+export MERIDIAN_ARCADE_STAGE="overdrive/$stage" MERIDIAN_UI_TICKS="$steps"
+export MERIDIAN_UI_FRAMES="$(wslpath -w "$frames")"
+(cd -P .meridian && scripts/shot.sh --timeout 1200 -o "$stage" run --ui arcade --size 1440x900 --frames 8)
+ffmpeg -framerate 30 -i "$frames/%04d.png" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$frames/$stage.mp4"
+```
+
+### Play locally
 
 To edit the complete game, open the checked package from `target/` in **Test Range → Bundle → Overview**. To install the local distribution with its maps, [listing](listing.ron) and media, run `./.meridian/scripts/official-bundles.sh "$PWD/target/official/overdrive"`. To select the output directory for one launch, use the developer override.
 

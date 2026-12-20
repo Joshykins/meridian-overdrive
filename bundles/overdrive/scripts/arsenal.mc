@@ -231,8 +231,23 @@ extend Sortie {
                         }
                     }
                     _ => {
-                        for k in 0..if h.fitted(2) { 12 } else { 8 } {
-                            self.launch(i, SPECIAL, pos, a + k * 8192, 16, 63, 10, 48, 0, true);
+                        // Launch off both wings. Split locks before doubling up.
+                        let count = if h.fitted(2) { 12 } else { 8 };
+                        let mut assigned = 0;
+                        for k in 0..count {
+                            let target = self.nearest(pos, assigned, 1000).or_else(|| {
+                                assigned = 0;
+                                self.nearest(pos, 0, 1000)
+                            });
+                            let next = self.bolts.len();
+                            let bearing = a + (2 * k + 1 - count) * 1390 * 8 / count;
+                            self.launch(i, SPECIAL, pos, bearing, 16, 63, 10, 48, 0, true);
+                            if let Some(b) = self.bolts.get_mut(next) {
+                                b.target = target;
+                                if let Some(j) = target {
+                                    assigned |= 1 << j;
+                                }
+                            }
                         }
                     }
                 }
@@ -403,10 +418,17 @@ extend Sortie {
             if b.slot == DASH {
                 b.pos = self.pilots[i].pos();
             }
-            if b.seek {
+            // Keep the launch fan visible for five steps.
+            if b.seek && (b.slot != SPECIAL || b.life <= 58) {
                 let target = b.target.filter(|@j| self.foes[j].hp > 0 && b.mask & (1 << j) == 0);
                 if let Some(j) = target.or_else(|| self.nearest(b.pos, b.mask, 2000)) {
-                    b.a = b.pos.aim(self.foes[j].pos);
+                    let desired = b.pos.aim(self.foes[j].pos);
+                    if b.slot == SPECIAL && b.life > 51 {
+                        let turn = (desired - b.a) as i16 as i32;
+                        b.a += turn.clamp(-3600, 3600);
+                    } else {
+                        b.a = desired;
+                    }
                 }
             }
             if b.pierce > 0 && self.pilots[i].h.has(BENT_LIGHT) {

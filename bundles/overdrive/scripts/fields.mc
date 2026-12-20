@@ -326,7 +326,9 @@ extend Sortie {
             if e.kind == RADAR && self.b.bonus == 1 {
                 self.b.bonus = 2;
             }
-            self.fx.push(pos.glyph(24, 60, 0xff9653));
+            let mut burst = pos.glyph(33, e.r, 0xff9653);
+            burst.aux = e.kind;
+            self.fx.push(burst);
             let p = ~self.pilots[i];
             let h = p.h;
             p.kills += 1;

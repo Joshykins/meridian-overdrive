@@ -1,9 +1,11 @@
-import root::{catalog::*,theatre::*,SKYLINE_AIRFIELDS,music};
+import root::{catalog::*,theatre::*,music};
 import vectors::Vec2;
 import canvas::{ui::*,scene::*,call,Request,room,RoomAction::*,RoomEvent,Records,Output};
 import mode::{ModeInput,OptionValues};
 include radios;
+include insignia;
 include panels;
+include district;
 include airspace;
 const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
 const KITS: [literal; 3] =
@@ -45,6 +47,8 @@ struct Deck [default] {
     detail: usize,
     waiting: bool,
     queued: Queue<[Command; 4]>,
+    drawn_tick: u32,
+    pad_heights: List<f32>,
     stage: String,
     tree: usize,
 }
@@ -102,7 +106,11 @@ extend Deck {
         Ok(())
     }
     update apply(r: Records) -> Result<(), String> {
+        let room = self.map.room;
         self.map = r.read(MAP).ok_or("Missing operation")?;
+        if self.tick == 0 || room != self.map.room {
+            self.pad_heights.clear();
+        }
         self.pilots = r.rows(LOG, 4).ok_or("Missing pilots")?;
         self.objects = r.rows(DRAW, 800).ok_or("Missing scene")?;
         if self.pilots.len() <= self.local {
@@ -216,15 +224,16 @@ extend Deck {
             self.paused = !self.paused;
         }
         if self.stage == "flight" && self.tick < 90 && self.map.phase == FLIGHT {
-            self.keys = (if self.tick < 45 { 4 } else { 2 }) | if self.tick == 1 {
-                CAST
-            } else if self.tick == 47 {
-                ROLL
-            } else if self.tick % 25 < 21 {
-                SHOOT
-            } else {
-                0
-            };
+            self.keys = (if self.tick < 45 { 4 } else { 2 })
+                | if self.tick == 1 {
+                    CAST
+                } else if self.tick == 47 {
+                    ROLL
+                } else if self.tick % 25 < 21 {
+                    SHOOT
+                } else {
+                    0
+                };
         }
         if ui.input.focus_lost && self.net.is_none() {
             self.paused = true;
@@ -260,9 +269,13 @@ extend Deck {
                 let prev = self.pilots[self.local];
                 self.apply(canvas::step(events))?;
                 let h = self.pilots[self.local];
-                if h.menu != prev.menu {
-                    self.detail = 0;
-                    self.tree = 0;
+                if (1..=9).contains(@h.menu) && (prev.menu != h.menu || prev.offers != h.offers) {
+                    self.tree = (h.menu - 1) as usize;
+                    self.detail = h.offers[0].max(0) as usize;
+                } else if (1..=9).contains(@prev.menu) && prev.menu != h.menu {
+                    if let Some(c) = prev.offers.iter().copied().find(|@k| k >= 0 && h.has(k as usize)) {
+                        self.detail = c as usize;
+                    }
                 }
                 let sound = if self.objects.iter().any(|v| v.kind == 24 && v.tint == 0xffdc59) {
                     "od_parry"
@@ -295,7 +308,9 @@ extend Deck {
             self.profile(0, h.earned)?;
         }
         self.camera(ui.size);
-        self.hud(ui);
+        if !inspect {
+            self.hud(ui);
+        }
         music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
         out.world = true;
         out.destination = take(~self.transition);

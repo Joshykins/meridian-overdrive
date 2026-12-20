@@ -177,6 +177,9 @@ extend Sortie {
         self.bolts.clear();
         self.zones.clear();
         self.foes.clear();
+        for @(q, r, tall) in @self.walls {
+            self.city.push(q.glyph(if tall { 35 } else { 36 }, r, 0));
+        }
         self.walls.clear();
         self.swarm.clear();
         self.loot.clear();

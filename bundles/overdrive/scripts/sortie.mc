@@ -112,6 +112,7 @@ struct Sortie [default] {
     waves: i32,
     remaining: i32,
     foes: List<Foe>,
+    city: List<Glyph>,
     walls: List<(Pos, i32, bool)>,
     shots: List<Round>,
     bolts: List<Bolt>,

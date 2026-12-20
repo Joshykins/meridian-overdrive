@@ -33,6 +33,7 @@ struct Mark [copy,default] {
 }
 struct Foe [default] {
     pos: Pos,
+    home: Pos,
     kind: i32,
     hp: i32,
     max: i32,
@@ -82,12 +83,16 @@ extend Sortie {
         let r = match kind {
             CAPITAL => 76,
             GIANT => 54,
-            0..=2 | BOAT | REACTOR => 35,
+            WORKS | HANGAR_PAD => 90,
+            PLANT | REACTOR => 54,
+            BOAT => 47,
+            RADAR | AA | BATTERY => 34,
             _ => 22,
         };
         let cd = 35 + roll(~self.seed, 65);
         self.foes.push(Foe {
             pos,
+            home: pos,
             kind,
             hp: max,
             max,
@@ -112,6 +117,7 @@ extend Sortie {
         self.b.power = 0;
         self.b.targets = 0;
         self.foes.clear();
+        self.city.clear();
         self.walls.clear();
         self.shots.clear();
         self.bolts.clear();
@@ -136,6 +142,9 @@ extend Sortie {
             p.tracer = 0;
             p.repeat = 0;
         }
+        if mission == 9 || mission == 8 {
+            self.districts(@[]);
+        }
         if mission == 8 {
             self.b.phase = STORE;
             for p in ~self.pilots {
@@ -147,7 +156,7 @@ extend Sortie {
         if mission == 9 {
             self.spawn(CAPITAL, Pos(800, 385), true, None);
             for j in 0..4 {
-                self.spawn(BATTERY, Pos(620 + 120 * j, 495), false, None);
+                self.spawn(BATTERY, Pos(635 + 110 * j, 454), false, None);
             }
             return;
         }
@@ -200,21 +209,110 @@ extend Sortie {
             obstacles: (4 + roll(~self.seed, 6)) as u8,
         };
         let plan = recipe.generate(self.seed, @sites).unwrap();
+        // Keep the recipe's dependencies and seed, then fit its plan to
+        // surveyed lots. Place production on level ground, support near
+        // the plant and anti-air batteries on the approaches.
+        let mut occupied = List::new();
+        let mut berths = 0;
         for site in plan.sites {
-            self.spawn(
-                site.tag as i32,
-                Pos(site.x, site.y),
-                site.objective,
-                site.requires.map(usize::from),
-            );
+            let kind = site.tag as i32;
+            let want = Pos(site.x, site.y);
+            let q = if kind == BOAT {
+                let p = [Pos(977, 280), Pos(813, 548), Pos(618, 827)][berths];
+                berths += 1;
+                p
+            } else {
+                let core = occupied.first().copied().unwrap_or(want);
+                let near = match kind {
+                    PLANT => Pos(if want.0 < 800 { 390 } else { 1210 }, 505),
+                    WORKS | ENGINEER | REACTOR => core,
+                    HANGAR_PAD if self.b.coast() == 0 => Pos(if core.0 < 800 { 1270 } else { 340 }, 645),
+                    HANGAR_PAD => core,
+                    AA => Pos(want.0, 820),
+                    _ => want,
+                };
+                self.parcel(@occupied, near, want, kind)
+                    .unwrap_or_else(|| self.parcel(@occupied, near, want, PATROL).unwrap())
+            };
+            occupied.push(q);
+            self.spawn(kind, q, site.objective, site.requires.map(usize::from));
         }
         for (j, (x, y, r)) in plan.terrain.into_iter().enumerate() {
-            self.walls.push((Pos(x, y), r, j % 2 == 0));
+            let want = Pos(x, y);
+            if let Some(q) = self.parcel(@occupied, want, want, -1) {
+                self.walls.push((q, r, j % 2 == 0));
+                occupied.push(q);
+            }
         }
+        self.districts(@occupied);
         self.waves = FORMATIONS[mission as usize] - 1;
         self.remaining = SURVIVAL * 100 / self.pace;
         if self.foes.iter().any(|f| f.kind == RADAR) && roll(~self.seed, 2) == 0 {
             self.b.bonus = 1;
+        }
+    }
+    query parcel(used: @[Pos], near: Pos, want: Pos, kind: i32) -> Option<Pos> {
+        let coast = @COAST[self.b.coast()];
+        let mut best = None;
+        let mut low = 100000000;
+        for n in 0..50 {
+            let lot = coast[n / 10].as_bytes()[n % 10];
+            let q = Pos(80 + 160 * (n % 10) as i32, 240 + 160 * (n / 10) as i32);
+            let mobile = matches(kind, PATROL | ACE | GIANT);
+            if !mobile && lot == 46 {
+                continue;
+            }
+            let major = matches(kind, WORKS | HANGAR_PAD);
+            let score = near.dist(q) * 3
+                + want.dist(q)
+                + if !mobile && lot != 88 {
+                    if major {
+                        3500000
+                    } else {
+                        155000
+                    }
+                } else {
+                    0
+                };
+            if score >= low || used.iter().any(|p| p.near(q, 100)) {
+                continue;
+            }
+            if self.foes.iter().any(|e| e.pos.near(q, e.r + if major { 100 } else { 58 })) {
+                continue;
+            }
+            best = Some(q);
+            low = score;
+        }
+        best
+    }
+    update districts(used: @[Pos]) {
+        // The ground is fixed for the entire encounter, including after a kill.
+        for e in @self.foes {
+            if matches(e.kind, 0..=4 | 13) {
+                self.city.push(e.pos.glyph(34, e.r, 0));
+            }
+        }
+        let coast = @COAST[self.b.coast()];
+        let mut seed = self.seed;
+        for n in 0..50 {
+            let q = Pos(80 + 160 * (n % 10) as i32, 240 + 160 * (n / 10) as i32);
+            let roll = roll(~seed, 100);
+            if coast[n / 10].as_bytes()[n % 10] == 46 || used.iter().any(|p| p.near(q, 91)) {
+                continue;
+            }
+            if self.b.mission == 9 && (400..1200).contains(@q.0) {
+                continue;
+            }
+            if self.foes.iter().any(|e| e.r >= 90 && e.pos.near(q, 165)) {
+                continue;
+            }
+            if roll < 28 && n % 10 > 1 && n % 10 < 8 {
+                continue;
+            }
+            let mut v = q.glyph(32, 0, 0);
+            v.id = n as i32;
+            v.aux = roll;
+            self.city.push(v);
         }
     }
     query blocked(p: Pos, air: bool) -> bool {
@@ -292,8 +390,27 @@ extend Sortie {
                 } else {
                     a
                 };
-                let q = pos.go(dir, speed);
-                if (55..W - 55).contains(@q.0) && (55..H - 55).contains(@q.1) && !self.blocked(q, true) {
+                let q = if kind == BOAT {
+                    // Anchor each patrol to a different reach of the channel.
+                    let d = Angle((age * 115 + j as i32 * 21117) as u16);
+                    Pos(
+                        e.home.0 + (d.sin().0 * 56 / 65536) as i32,
+                        e.home.1 + (d.cos().0 * 48 / 65536) as i32,
+                    )
+                } else {
+                    pos.go(dir, speed)
+                };
+                if (55..W - 55).contains(@q.0)
+                    && (55..H - 55).contains(@q.1)
+                    && !self.blocked(q, true)
+                    && (kind != FREIGHT
+                        || (self.walls.iter().all(|w| {
+                            (q.0 - w.0 .0).abs() > w.1 + 30 || (q.1 - w.0 .1).abs() > w.1 + 30
+                        }) && self
+                            .city
+                            .iter()
+                            .all(|v| v.kind != 32 || (q.0 - v.x).abs() > 88 || (q.1 - v.y).abs() > 88)))
+                {
                     self.foes[j].pos = q;
                 }
             }

@@ -6,7 +6,7 @@ extend Sortie {
     }
     query publish() -> HostResult<()> {
         let logs = self.pilots.iter().map(|p| p.h).collect::<List<_>>();
-        let mut out = List::new();
+        let mut out = self.city.clone();
         for @(q, r, tall) in @self.walls {
             out.push(q.glyph(if tall { 15 } else { 16 }, r, if tall { 0xffbc58 } else { 0x97ccdf }));
         }
@@ -49,7 +49,10 @@ extend Sortie {
             v.angle = p.h.face;
             out.push(v);
             if let Some(c) = p.h.core(3) {
-                out.push(p.orb(self.t).glyph(18, 10, PAINT[c / 15]));
+                let mut drone = p.orb(self.t).glyph(18, 10, PAINT[c / 15]);
+                drone.id = i as i32;
+                drone.angle = p.h.face;
+                out.push(drone);
             }
         }
         for b in @self.bolts {
@@ -69,7 +72,9 @@ extend Sortie {
             out.push(v);
         }
         for s in @self.shots {
-            out.push(s.pos.glyph(19, 5 + s.power / 2, 0xff564e));
+            let mut v = s.pos.glyph(19, 5 + s.power / 2, 0xff604a);
+            v.angle = s.a;
+            out.push(v);
         }
         for s in @self.swarm {
             out.push(s.pos.glyph(18, 5, PAINT[8]));

@@ -265,3 +265,38 @@ const HELD: i64 = 256;
 const CONFIRM: i64 = 512;
 const GATE_X: [i32; 3] = [400, 800, 1200];
 const GATE_Y: i32 = 100;
+
+// The same surveyed shoreline is used by placement, the flight camera and Studio.
+// The banks follow Skyline's tidal channel, upland inlet, cut, and ice fissures.
+// X = level lot, o = small foundation, . = water, woodland or steep slope.
+const COAST: [[literal; 5]; 8] = [
+    [".XXX....X.", ".XXo....X.", ".XX....oX.", ".Xo...oXX.", ".Xo...oXX."],
+    ["...oo.....", "..oooooo..", "..ooooo...", "..ooXXo...", "...oooo..."],
+    [".XXXXXXXXo", ".XXXXXXXXo", ".XXXXXXXXo", ".XXXXXXXoo", ".oXXXXXX.o"],
+    ["..XXooXoXo", "..XXXXXXoo", ".oXXXXXX..", ".XXXXXXX..", ".XXXXXXX.."],
+    [".XXXX..XX.", ".XXXX.oXXo", ".oXX..XX..", "..X...XXo.", "..X...XXX."],
+    [".X...XXXX.", ".....XXXX.", "..X..XXXX.", ".oX..XXXX.", "..X....XX."],
+    [".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX."],
+    [".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX."],
+];
+const COORDS: [[i32; 2]; 8] = [
+    [800, 2360],
+    [2080, 2592],
+    [1600, 6704],
+    [1600, 7240],
+    [2400, 10512],
+    [2400, 11176],
+    [3200, 13488],
+    [3200, 13488],
+];
+extend Brief {
+    query coast() -> usize {
+        if self.mission == 3 {
+            return 0;
+        }
+        if self.mission == 9 && self.region == 0 {
+            return 1;
+        }
+        (self.region * 2 + self.room % 2) as usize
+    }
+}

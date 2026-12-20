@@ -39,24 +39,6 @@ fn slot(c: usize) -> literal {
         }
     }
 }
-fn paths(h: PilotLog, c: usize) -> String {
-    let mut next = h;
-    next.install(c);
-    let mut links = List::new();
-    for k in 0..171 {
-        if next.eligible(k) && !h.eligible(k) {
-            links.push(CARDS[k].name);
-        }
-    }
-    if links.is_empty() {
-        for k in 0..171 {
-            if !next.has(k) && CARDS[k].groups.iter().any(|g| g.contains(@(c as u8))) {
-                links.push(CARDS[k].name);
-            }
-        }
-    }
-    links.join("  ·  ")
-}
 extend Deck {
     update hangar(ui: ~Ui, out: ~Output) -> Result<(), String> {
         let r = sheet(ui, 1120., 740.);
@@ -171,7 +153,7 @@ extend Deck {
             @format(
                 "PREVIEW    /    Seed {}    ·    {} placements    ·    E to fly    ·    No saves",
                 self.seed,
-                self.objects.iter().filter(|g|g.kind<=16).count(),
+                self.objects.iter().filter(|g| g.kind <= 16).count(),
             ),
         );
         let bar = Rect::new(16., y, w, 44.);
@@ -208,75 +190,181 @@ extend Deck {
     }
     update menu(ui: ~Ui, h: PilotLog) {
         let kind = h.menu - 1;
-        let r = sheet(ui, 1100., 520.);
-        ui.label(r.x, r.y + 18., pen::TITLE, REWARDS[kind as usize]);
-        ui.label_right(r.right(), r.y + 18., pen::VALUE.tone(GOLD), @format("{} Credits", h.credits));
-        let cards = Rect::new(r.x, r.y + 65., r.w, r.h - 135.);
+        let title = REWARDS[kind as usize];
+        let r = sheet(ui, 1180., 683.);
+        let color = if kind < 9 { PAINT[kind as usize] } else { GOLD };
+        let short = r.h < 520.;
+        let top = if short { 58. } else { 93. };
+        if kind < 9 {
+            let s = kind as usize;
+            ui.unit_showcase(
+                0,
+                PATRONS[s],
+                Rect::new(r.x, r.y - 15., top + 20., top + 20.),
+                -0.64 + 0.20 * (ui.time * 0.9).sin(),
+            );
+            ui.label(
+                r.x + top + 32.,
+                r.y + top * 0.26,
+                pen::OVERLINE.tone(color),
+                @format("{}   /   {}", ["ARC", "Edict", "Regency"][s / 3], DOCTRINES[s]),
+            );
+        }
+        let x = if kind < 9 { r.x + top + 32. } else { r.x };
+        ui.label(x, r.y + top * 0.66, pen::TITLE, title);
+        ui.label_right(
+            r.right(),
+            r.y + top * 0.28,
+            pen::OVERLINE.tone(GOLD),
+            match kind {
+                10 => "CALIBRATE",
+                11 => "REFIT",
+                16 => "PROMOTE",
+                17 => "DOCK",
+                _ => "CHOOSE ONE",
+            },
+        );
+        ui.label_right(
+            r.right(),
+            r.y + top * 0.64,
+            pen::BODY_TEXT,
+            @format("{}   ·   {} Credits", NAMES[h.craft as usize], h.credits),
+        );
+        let cards = Rect::new(r.x, r.y + top + 10., r.w, r.h - top - 69.);
         for j in 0..3 {
-            let a = cards.grid(3, 1, j, 12.);
             let c = h.offers[j];
+            if c < 0 && kind != 17 {
+                continue;
+            }
+            let a = cards.grid(3, 1, j, 16.);
+            let hot = a.contains(ui.cursor);
+            let x = a.x + 18.;
+            let w = a.w - 36.;
             let mut ok = true;
-            let mut label = "Take".to_owned();
+            let mut label = "Install".to_owned();
+            let mut tint = color;
+            ui.fill_cut(a, 12., rgb(if hot { 0x193144 } else { 0x101e2d }, 1.));
             if kind == 17 {
                 let n = [13, 10, 18][j];
                 let cost = PRICES[j];
-                ui.label(a.x + 14., a.y + 38., pen::ITEM, REWARDS[n]);
+                ui.unit_showcase(
+                    j,
+                    ["aster_t1_engineer", "aster_t3_sniper", "regency_t2_gravity_bomber"][j],
+                    Rect::new(x, a.y + 12., w, a.h * 0.45),
+                    ui.time * 0.22,
+                );
+                ui.label_fit_left(x, a.mid_y() + 14., w, pen::ITEM, REWARDS[n]);
+                prose(
+                    ui,
+                    Rect::new(x, a.mid_y() + 40., w, 64.),
+                    [
+                        "Recover 35 hull.",
+                        "Level up one installed boon.",
+                        "Choose a boon from any sponsor.",
+                    ][j],
+                    WHITE,
+                );
                 ok = h.shop & (2 << j) == 0 && h.credits >= cost;
                 label = if h.shop & (2 << j) != 0 { "Sold".into() } else { format("Buy   ·   {cost}") };
-            } else if c < 0 {
-                continue;
             } else if kind == 11 {
-                prose(ui, a.inset(16.), FITS[h.craft as usize][c as usize], WHITE);
+                ui.unit_showcase(
+                    j,
+                    FRAMES[h.craft as usize],
+                    Rect::new(x, a.y + 12., w, a.h * 0.45),
+                    ui.time * 0.22 + j as f32 * 2.,
+                );
+                prose(
+                    ui,
+                    Rect::new(x, a.mid_y() + 12., w, 100.),
+                    FITS[h.craft as usize][c as usize],
+                    WHITE,
+                );
             } else {
                 let k = c as usize;
                 let card = @CARDS[k];
-                let tint = PAINT[card.owners[0]];
-                let x = a.x + 13.;
-                let w = a.w - 26.;
-                ui.fill_cut(a, 12., rgb(tint, if a.contains(ui.cursor) { 0.18 } else { 0.08 }));
+                let [s, t] = card.owners;
+                tint = PAINT[s];
+                let grade = (h.level(k) >> 4) as usize;
+                let art = (a.h - 268.).clamp(54., 166.);
+                insignia(ui, Rect::new(a.x + 1., a.y + 2., a.w - 2., art), k, hot);
+                let y = a.y + art + 24.;
+                let giver = if s == t {
+                    SPONSORS[s].to_owned()
+                } else {
+                    format("{} + {}", SPONSORS[s], SPONSORS[t])
+                };
                 ui.label_fit_left(
                     x,
-                    a.y + 24.,
-                    w,
-                    pen::OVERLINE.tone(tint),
-                    @format("{}   /   {}", SPONSORS[card.owners[0]], slot(k)),
+                    y,
+                    w - 82.,
+                    pen::CAPTION.tone(tint),
+                    @format("{giver}   /   {}", slot(k)),
                 );
-                ui.label_fit_left(x, a.y + 58., w, pen::ITEM, card.name);
-                prose(ui, Rect::new(x, a.y + 85., w, 108.), card.text, WHITE);
-                let mut note = if h.has(k) {
-                    let v = h.level(k);
-                    format("{}   ·   Level {}", GRADES[(v >> 4) as usize], v & 15)
-                } else {
-                    let links = paths(h, k);
-                    if links.is_empty() {
-                        card.gate.into()
-                    } else {
-                        format("Paths   {links}")
-                    }
-                };
+                ui.label_right(a.right() - 18., y, pen::CAPTION.tone(INK[grade]), GRADES[grade]);
+                ui.label_fit_left(x, y + 36., w, pen::TITLE, card.name);
+                prose(ui, Rect::new(x, y + 65., w, 84.), card.text, WHITE);
+                let (mut note, mut detail) = route_note(h, k);
                 if let Some(old) = h.replaceable(k).filter(|@v| v != k) {
-                    let mut after = h;
-                    after.install(k);
-                    let lost = (0..171)
-                        .filter(|@v| h.eligible(v) && !after.eligible(v) && v != k)
-                        .map(|v| CARDS[v].name)
-                        .collect::<List<_>>();
-                    note = if lost.is_empty() {
-                        format("Lose   {}", CARDS[old].text)
-                    } else {
-                        format("Closes   {}", lost.join(", "))
-                    };
+                    if note != "Closes" {
+                        note = "Replaces".into();
+                        detail = CARDS[old].name.into();
+                    }
                     label = format("Swap out {}", CARDS[old].name);
                 }
-                prose(ui, Rect::new(x, a.y + 192., w, (a.h - 248.).max(21.)), @note, tint);
-                if kind == 10 {
-                    label = format("Level {}   →   {}", h.level(k) & 15, (h.level(k) & 15) + 1);
+                if kind == 10 || kind == 16 {
+                    note = "Installed".into();
+                    detail = format("{}    ·    Level {}", GRADES[grade], h.level(k) & 15);
+                    label = if kind == 10 {
+                        format("Level {}   →   {}", h.level(k) & 15, (h.level(k) & 15) + 1)
+                    } else {
+                        format("Promote to {}", GRADES[grade + 1])
+                    };
                 }
-                if kind == 16 {
-                    label = format("Promote to {}", GRADES[(h.level(k) >> 4) as usize + 1]);
+                let line = a.bottom() - 124.;
+                if !detail.is_empty() && line > y + 104. {
+                    ui.hline(x, line, w, rgb(tint, 0.27));
+                    ui.label(
+                        x,
+                        line + 16.,
+                        pen::CAPTION.tone(if note == "Closes" { GOLD } else { tint }),
+                        @note,
+                    );
+                    ui.label_fit_left(x, line + 38., w, pen::BODY_TEXT, @detail);
                 }
             }
-            if button(ui, 80 + j, Rect::new(a.x + 8., a.bottom() - 51., a.w - 16., 43.), @label, ok) {
+            ui.hline(a.x + 11., a.y, a.w - 22., rgb(tint, 0.9));
+            if hot {
+                ui.brackets(a, 18., rgb(tint, 1.));
+            }
+            let btn = Rect::new(x - 2., a.bottom() - 56., w + 4., 42.);
+            ui.fill_cut(
+                btn,
+                6.,
+                rgb(
+                    tint,
+                    if !ok {
+                        0.05
+                    } else if hot {
+                        1.
+                    } else {
+                        0.16
+                    },
+                ),
+            );
+            ui.label_fit(
+                btn.x + btn.w * 0.5,
+                btn.mid_y(),
+                btn.w - 12.,
+                pen::BUTTON.tone(if !ok {
+                    0x7a8b97
+                } else if hot {
+                    DARK
+                } else {
+                    tint
+                }),
+                @label,
+            );
+            if ui.interact(id("take-boon", j), a, ok).clicked && ok {
                 self.action = j as i64 + 1;
             }
         }
@@ -293,80 +381,195 @@ extend Deck {
         }
         ui.label_fit_left(
             r.x,
-            r.bottom() - 22.,
-            r.w - 246.,
+            r.bottom() - 24.,
+            r.w - 240.,
             pen::BODY_DIM,
-            "Hold Tab to inspect the sponsor trees",
+            "Hold Tab   /   Boon collection and unlock requirements",
         );
     }
     update inspect(ui: ~Ui) {
         let h = self.pilots[self.local];
-        let r = sheet(ui, 1150., 730.);
-        ui.label(r.x, r.y + 20., pen::TITLE, "Flight log");
-        let cores = (0..4)
-            .map(|n| h.core(n).map_or(["Attack", "Special", "Dash", "Drone"][n], |c| CARDS[c].name))
-            .collect::<List<_>>();
-        let mods = (0..3)
-            .filter(|@n| h.fitted(n))
-            .map(|n| FITS[h.craft as usize][n as usize])
-            .collect::<List<_>>();
-        ui.label_fit_left(
-            r.x,
-            r.y + 46.,
-            r.w,
-            pen::CAPTION_TEXT,
-            @format("{}     /     {}", cores.join("   ·   "), mods.join("    ")),
-        );
+        let r = sheet(ui, 1220., 800.);
+        let s = self.tree;
+        let own = (0..171).filter(|@k| h.has(k)).count();
+        ui.label(r.x, r.y + 21., pen::TITLE, "Boon collection");
         ui.label_right(
             r.right(),
-            r.y + 20.,
-            pen::VALUE.tone(GOLD),
-            @format("{} Credits     +{} Salvage", h.credits, h.earned),
+            r.y + 19.,
+            pen::OVERLINE.tone(GOLD),
+            @format("{own} INSTALLED    /    {} CREDITS", h.credits),
         );
-        let tabs = Rect::new(r.x, r.y + 65., r.w, 40.);
+        let slots = Rect::new(r.x, r.y + 52., r.w, 48.);
+        for n in 0..4 {
+            let rect = slots.grid(4, 1, n, 8.);
+            let core = h.core(n);
+            let tint = core.map_or(0x7792a7, |k| PAINT[k / 15]);
+            ui.fill_cut(rect, 6., rgb(tint, 0.10));
+            ui.vline(rect.x + 2., rect.y + 5., rect.h - 10., rgb(tint, 0.85));
+            ui.label(
+                rect.x + 12.,
+                rect.y + 13.,
+                pen::MICRO.tone(tint),
+                ["ATTACK", "SPECIAL", "DASH", "DRONE"][n],
+            );
+            ui.label_fit_left(
+                rect.x + 12.,
+                rect.y + 33.,
+                rect.w - 23.,
+                pen::VALUE,
+                core.map_or("Empty", |k| CARDS[k].name),
+            );
+            if let Some(c) = core {
+                if ui.interact(id("inspect-slot", n), rect, true).clicked {
+                    self.tree = c / 15;
+                    self.detail = c;
+                }
+            }
+        }
+        let tabs = Rect::new(r.x, r.y + 117., r.w, 38.);
         for k in 0..9 {
-            if button(ui, 100 + k, tabs.grid(9, 1, k, 4.), SPONSORS[k], true) {
+            let rect = tabs.grid(9, 1, k, 4.);
+            let hot = rect.contains(ui.cursor);
+            let active = k == s;
+            if active || hot {
+                ui.fill_cut(rect, 5., rgb(PAINT[k], if active { 0.23 } else { 0.11 }));
+                ui.hline(rect.x, rect.bottom() - 1., rect.w, rgb(PAINT[k], 1.));
+            }
+            ui.label_fit(
+                rect.x + rect.w * 0.5,
+                rect.mid_y(),
+                rect.w - 8.,
+                pen::BUTTON.tone(if active || hot { PAINT[k] } else { 0xb1c6d5 }),
+                SPONSORS[k],
+            );
+            if ui.interact(id("inspect-patron", k), rect, true).clicked {
                 self.tree = k;
                 self.detail = k * 15;
             }
         }
-        let s = self.tree;
-        let grid = Rect::new(r.x, r.y + 126., r.w * 0.63, r.h - 140.);
-        for (n, k) in (0..171).filter(|@k| CARDS[k].owners.contains(@s)).enumerate() {
-            let a = grid.grid(3, 8, n, 5.);
-            let tint = if h.has(k) {
-                GOLD
-            } else if h.eligible(k) {
-                BLUE
-            } else {
-                0x7691a6
-            };
-            ui.fill_cut(a, 6., rgb(tint, 0.09));
-            ui.label_fit(a.x + a.w / 2., a.mid_y(), a.w - 10., pen::BODY.tone(tint), CARDS[k].name);
-            if a.contains(ui.cursor) || ui.interact(id("read-card", k), a, true).clicked {
-                self.detail = k;
+        let grid = Rect::new(r.x, r.y + 176., r.w * 0.625, r.h - 213.);
+        let unit = grid.h / 11.;
+        for (j, (section, start, count, cols)) in [
+            ("Core slots", 0, 4, 4),
+            ("Passives", 4, 4, 4),
+            ("Supports", 8, 6, 3),
+            ("Legendary", 14, 1, 1),
+            ("Duos", 15, 8, 4),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = grid.y + [0., 1.8, 3.6, 6.4, 8.2][j] * unit;
+            ui.label(grid.x, y + unit * 0.25, pen::CAPTION.tone(PAINT[s]), section);
+            ui.hline(grid.x + 110., y + unit * 0.25, grid.w - 110., rgb(PAINT[s], 0.20));
+            let rows = if count > cols { 2 } else { 1 };
+            let boxarea = Rect::new(grid.x, y + 0.59 * unit, grid.w, unit * rows as f32);
+            for (n, c) in
+                (0..171).filter(|@k| CARDS[k].owners.contains(@s)).skip(start).take(count).enumerate()
+            {
+                let a = boxarea.grid(cols, rows, n, 5.);
+                let owned = h.has(c);
+                let ready = h.eligible(c);
+                let tint = if owned {
+                    GOLD
+                } else if ready {
+                    PAINT[s]
+                } else {
+                    0x91a7bb
+                };
+                let hot = a.contains(ui.cursor) || self.detail == c;
+                ui.fill_cut(
+                    a,
+                    5.,
+                    rgb(
+                        tint,
+                        if hot {
+                            0.22
+                        } else if owned {
+                            0.14
+                        } else {
+                            0.065
+                        },
+                    ),
+                );
+                if hot {
+                    ui.brackets(a, 9., rgb(tint, 1.));
+                }
+                let center = Vec2::new(a.x + 13., a.mid_y());
+                if owned {
+                    ui.diamond(center, 5., rgb(GOLD, 1.));
+                } else if ready {
+                    ring(ui, center, 3., tint, 1.);
+                } else {
+                    ui.stroke(center - Vec2::X * 3., center + Vec2::X * 3., 2., rgb(tint, 0.67));
+                }
+                ui.label_fit_left(a.x + 25., a.mid_y(), a.w - 32., pen::BODY.tone(tint), CARDS[c].name);
+                if a.contains(ui.cursor) || ui.interact(id("read-card", c), a, true).clicked {
+                    self.detail = c;
+                }
             }
         }
-        let c = self.detail;
-        let card = @CARDS[c];
-        let x = grid.right() + 22.;
+        let k = self.detail;
+        let card = @CARDS[k];
+        let x = grid.right() + 26.;
         let w = r.right() - x;
-        ui.label_fit_left(x, grid.y + 25., w, pen::ITEM.tone(GOLD), card.name);
-        let level = h.level(c);
+        let tint = PAINT[s];
+        let level = h.level(k);
+        let art = (grid.h * 0.31).min(158.);
+        insignia(ui, Rect::new(x, grid.y, w, art), k, true);
+        let y = grid.y + art + 26.;
+        let [a, b] = card.owners;
+        let owner =
+            if a == b { SPONSORS[a].into() } else { format("{}  +  {}", SPONSORS[a], SPONSORS[b]) };
+        ui.label_fit_left(x, y, w, pen::OVERLINE.tone(tint), @format("{owner}   /   {}", slot(k)));
+        ui.label_fit_left(x, y + 37., w, pen::TITLE, card.name);
+        let state = if h.has(k) {
+            format("Installed    ·    {}    /    Level {}", GRADES[(level >> 4) as usize], level & 15)
+        } else if h.eligible(k) {
+            "Eligible for offers".into()
+        } else {
+            "Locked".into()
+        };
+        ui.label(x, y + 72., pen::VALUE.tone(if h.has(k) { GOLD } else { tint }), @state);
+        prose(ui, Rect::new(x, y + 98., w, 84.), card.text, WHITE);
+        let end = grid.bottom() - y;
+        if end > 187. {
+            ui.hline(x, y + 175., w, rgb(tint, 0.22));
+            if !card.gate.is_empty() {
+                ui.label(x, y + 196., pen::CAPTION.tone(GOLD), "Requires");
+                prose(ui, Rect::new(x, y + 218., w, (end - 218.).max(0.)), card.gate, WHITE);
+            } else {
+                let goals = (0..171)
+                    .filter(|@c| !h.has(c) && CARDS[c].groups.iter().any(|g| g.contains(@(k as u8))))
+                    .map(|c| CARDS[c].name)
+                    .collect::<List<_>>();
+                if !goals.is_empty() {
+                    ui.label(x, y + 196., pen::CAPTION.tone(GOLD), "Contributes to");
+                    prose(
+                        ui,
+                        Rect::new(x, y + 218., w, (end - 218.).max(0.)),
+                        @goals.join("   ·   "),
+                        WHITE,
+                    );
+                }
+            }
+        }
+        ui.label(
+            r.x,
+            r.bottom() - 10.,
+            pen::CAPTION_DIM,
+            "Gold   /   Installed          Ring   /   Eligible          Dash   /   Locked",
+        );
+        let mods = (0..3)
+            .filter(|@n| h.fitted(n))
+            .map(|n| FITS[h.craft as usize][n as usize].split('·').next().unwrap().trim())
+            .collect::<List<_>>();
         ui.label_fit_left(
             x,
-            grid.y + 54.,
+            r.bottom() - 10.,
             w,
-            pen::CAPTION_ACCENT,
-            @format("{}   /   {}   L{}", slot(c), GRADES[(level >> 4) as usize], level & 15),
-        );
-        prose(ui, Rect::new(x, grid.y + 86., w, 120.), card.text, WHITE);
-        prose(ui, Rect::new(x, grid.y + 218., w, 128.), card.gate, BLUE);
-        prose(
-            ui,
-            Rect::new(x, grid.y + 350., w, 100.),
-            "Gold   ·   installed\nBlue   ·   eligible\nGrey   ·   locked",
-            GOLD,
+            pen::CAPTION_TEXT,
+            @format("{}     {}", NAMES[h.craft as usize], mods.join("  ·  ")),
         );
     }
     update report(ui: ~Ui) -> Result<(), String> {
