@@ -39,7 +39,118 @@ const TAGS: [literal; 14] = [
 fn ring(ui: ~Ui, q: Vec2, r: f32, tint: u32, a: f32) {
     ui.arc(q, r, 0., angles::TAU, 2., rgb(tint, a));
 }
+fn foe_model(b: Brief, kind: i32) -> String {
+    if kind == 11 {
+        FLAGS[b.region as usize].into()
+    } else if kind == 12 {
+        format("{}_t2_point_defense", ["aster", "aster", "regency", "edict"][b.region as usize])
+    } else {
+        format("{}_{}", ["aster", "edict", "regency"][b.faction as usize], TYPES[kind as usize])
+    }
+}
+// Heights follow the deck profile in arena points, for live guns and wrecks.
+fn gun_height(region: i32, id: i32, unit: f32) -> f32 {
+    let deck = [
+        [175., 138., 138., 175.],
+        [214., 108., 108., 176.],
+        [84., 84., 84., 84.],
+        [118., 118., 162., 162.],
+    ][region as usize][(id - 1).clamp(0, 3) as usize];
+    unit * deck
+}
 extend Deck {
+    query aftermath(
+        frame: ~RenderFrame,
+        book: @Blueprints,
+        cam: @Camera,
+        origin: Vec2,
+        unit: f32,
+        plane: f32,
+        water: f32,
+        clearance: f32,
+    ) {
+        for (index, @(v, start)) in self.losses.iter().enumerate() {
+            let civil = v.kind == 44;
+            let key = if civil {
+                CIVIC[self.map.faction as usize][v.aux as usize].to_owned()
+            } else {
+                foe_model(self.map, v.aux)
+            };
+            if civil && self.drawn_tick >= start {
+                continue;
+            }
+            let Some(bp) = book.unit_by_key(@key)
+                .or_else(|| book.unit_by_key(@format("aster_{}", TYPES[v.aux as usize])))
+            else {
+                continue;
+            };
+            let air = !civil && matches(v.aux, 6 | 9..=11);
+            let gun = !civil && v.aux == 12;
+            let angle = -(v.angle as f32) * angles::TAU / 65536.;
+            let age = self.tick.saturating_sub(start);
+            let duration = if v.aux == 11 { 48 } else { 19 };
+            let t = if air { (age as f32 / duration as f32).min(1.) } else { 0. };
+            let mut q = Vec2::new(v.x as f32, v.y as f32);
+            if air && v.aux != 11 {
+                q += Vec2::from_angle(-angle) * (t * 64.);
+            }
+            let q = origin + (q - Vec2::new(800., 560.)) * Vec2::new(unit, -unit);
+            let ground = call::<f32>(Request::Ground(q)).max(water);
+            let altitude = if gun && self.map.phase == FLIGHT {
+                plane + clearance + 50. + gun_height(self.map.region, v.id, unit)
+            } else if air {
+                let top = plane + clearance + if v.aux == 11 { 50. } else { 64. };
+                top + (ground - top) * t * t
+            } else {
+                ground
+            };
+            let z = ((altitude - plane) / cam.distance).min(0.55);
+            let pos = q.extend(plane).lerp(cam.eye(), z);
+            let point = math::FxVec3::new(
+                math::Fx::from_f32(pos.x), math::Fx::from_f32(pos.y), math::Fx::from_f32(pos.z),
+            );
+            if self.drawn_tick < start && frame.events.len() < 128 {
+                frame.events.push(SimEvent::UnitDied {
+                    pos: point,
+                    blueprint: bp.id,
+                    owner: if civil { 7 } else { 1 },
+                    airborne: air,
+                    complete: true,
+                });
+            }
+            // Civilian debris already occupies its original city lot.
+            if civil {
+                continue;
+            }
+            if air && age >= duration && self.drawn_tick < start + duration && frame.events.len() < 128 {
+                frame.events.push(SimEvent::AircraftCrashed { pos: point, blueprint: bp.id });
+            }
+            let falling = air && age < duration;
+            let seconds = age as f32 / RATE as f32;
+            let radius = match v.aux {
+                11 => HALF_LENGTH as f32,
+                12 => 34.,
+                5..=7 | 9 => 30.,
+                _ => v.r as f32,
+            };
+            let bank = if falling { t * if v.aux == 11 { 0.32 } else { 4.2 } } else { 0. };
+            frame.units.push(UnitInstance {
+                unit_id: 0x0d000000 + index as u32,
+                blueprint: bp.id.0 as u32,
+                owner_flags: if falling { 1 } else { KIND_WRECK | 1 },
+                pos: pos.to_array(),
+                prev_pos: pos.to_array(),
+                heading: angle,
+                prev_heading: angle,
+                radius: bp.radius.to_f32(),
+                bank: [bank, bank],
+                gait: [seconds, seconds, 1.],
+                health: if falling { 0.04 } else { 0.7 },
+                build: 1.,
+                ..Default::default()
+            }.with_scale(radius * unit * (1. - z) / bp.radius.to_f32().max(0.1)));
+        }
+    }
     update world(
         size: Vec2,
         viewport: Vec2,
@@ -56,7 +167,7 @@ extend Deck {
         // One flight plane per Skyline sector. Round up from the highest
         // sample across the extended arena (including the western escarpment).
         // Keep the extra altitude on the projection ray so aim stays aligned.
-        let clearance = [184., 0., 80., 80., 88., 96., 0., 0.][coast];
+        let clearance = [320., 32., 192., 192., 208., 216., 16., 16.][coast];
         let origin = Vec2::new(x as f32, y as f32)
             .min(size - size.min(Vec2::splat(440.)))
             .max(size.min(Vec2::splat(520.)) * 0.7);
@@ -66,13 +177,28 @@ extend Deck {
         cam.fov = 0.45;
         cam.distance = cam.projection_scale() * unit / (self.zoom * self.scale).max(0.01);
         cam.focus = at(self.focus).extend(plane);
+        // The host retains the previous geometry, terrain and scenery. At
+        // high refresh rates keep drawing the UI without re-sending the
+        // same world or replaying the previous simulation tick's events.
+        if self.drawn_tick == self.tick && self.drawn_viewport == viewport
+            && self.drawn_zoom == self.zoom * self.scale
+        {
+            canvas::submit(Submission { camera: cam, time, frame: None });
+            return Ok(());
+        }
+        self.drawn_viewport = viewport;
+        self.drawn_zoom = self.zoom * self.scale;
         let mut edits = List::new();
         let mut scenery = List::new();
         for v in @self.objects {
             let q = at(Vec2::new(v.x as f32, v.y as f32));
-            if v.kind == 34 {
-                let half = Vec2::splat((unit * v.r as f32).min(36.));
-                if edits.len() < 16 && (q - half).cmpge(Vec2::ZERO).all() && (q + half).cmple(size).all()
+            if v.kind == 34 || v.kind == 15 {
+                let peak = v.kind == 15;
+                let radius = unit * v.r as f32;
+                // Sculpt the mountain core into the heightfield. The rock
+                // apron hides its square corners inside the collision ring.
+                let half = Vec2::splat(if peak { radius * 0.42 } else { radius.min(36.) });
+                if edits.len() < 26 && (q - half).cmpge(Vec2::ZERO).all() && (q + half).cmple(size).all()
                 {
                     // Sampling a settling plateau again feeds the interpolated
                     // height back into the renderer and rebuilds the terrain.
@@ -80,28 +206,29 @@ extend Deck {
                         self.pad_heights.push(call::<f32>(Request::Ground(q)).max(water + 0.4));
                     }
                     let level = self.pad_heights[edits.len()];
-                    edits.push(canvas::Plateau { min: q - half, max: q + half, height: level });
+                    let height = level + if peak { radius * 0.76 } else { 0. };
+                    edits.push(canvas::Plateau { min: q - half, max: q + half, height });
+                    if peak && q.min_element() >= radius && (size - q).min_element() >= radius {
+                        ridge(~scenery, q, level, radius, (v.x + 3 * v.y).abs(), coast);
+                    }
                 }
                 continue;
             }
-            if v.kind == 15 {
-                let level = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water);
-                ridge(~scenery, q, level, v.r as f32 * unit, v.x + 3 * v.y, coast);
-                continue;
-            }
-            if v.kind == 32 {
-                let level = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size)));
-                if level > water {
-                    city_block(
-                        ~frame,
-                        book,
-                        *v,
-                        q,
-                        level.max(water + 0.5),
-                        self.map.faction as usize,
-                        unit,
-                    );
+            if matches(v.kind, 32 | 43) {
+                // City lots stay in place for the whole room. Rebuild just
+                // the building whose armour or wreck state has changed.
+                let id = v.id as usize;
+                if self.civic_meshes.len() <= id {
+                    self.civic_meshes.resize_with(id + 1, || (-1, List::new()));
                 }
+                let entry = ~self.civic_meshes[id];
+                if entry.0 != v.angle {
+                    let level = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size)));
+                    let mut civic = RenderFrame::default();
+                    city_block(~civic, book, *v, q, level.max(water + 0.5), self.map.faction as usize, unit);
+                    *entry = (v.angle, civic.units);
+                }
+                frame.units.extend(entry.1.iter().copied());
                 continue;
             }
             // Ground and air use the same projection ray as the HUD. Feed
@@ -111,62 +238,35 @@ extend Deck {
                 let pos = lift(clearance + if self.map.mission == 9 { 162. } else { 66. });
                 let a = v.angle as f32 * angles::TAU / 65536.;
                 let head = v.kind == 19;
-                let tail = if head { 4. } else { 15. };
+                let energy = if head { 0. } else { v.id as f32 * 0.01 };
+                let tail = if head { 4. } else { 11. + energy * 19. };
                 let prev = pos - Vec2::new(a.cos(), -a.sin()).extend(0.) * tail;
                 frame.projectiles.push(ProjectileInstance {
                     pos: pos.to_array(),
                     prev_pos: prev.to_array(),
                     color: if head { WeaponColor::Orange as u32 } else { PROJECTILE_TRAIL },
-                    size: if head { v.r as f32 * unit * 1.8 } else { unit * 5. },
-                    plasma: if head { 0. } else { unit * 12. },
+                    size: if head { v.r as f32 * unit * 1.8 } else { unit * (4. + 4. * energy) },
+                    plasma: if head { 0. } else { unit * (8. + 9. * energy) },
                     wake: if head { 0. } else { 0.06 },
                     look: if head { [2., 0.] } else { [0., 0.] },
                     ..Default::default()
                 });
                 continue;
             }
-            if v.kind == 33 && self.drawn_tick != self.tick && frame.events.len() < 24 {
-                let key = format(
-                    "{}_{}",
-                    ["aster", "edict", "regency"][self.map.faction as usize],
-                    TYPES[v.aux as usize],
-                );
-                if let Some(bp) = book.unit_by_key(@key) {
-                    let air = matches(v.aux, 6 | 9..=12);
-                    let pos = lift(if air { clearance + 54. } else { 4. });
-                    frame.events.push(SimEvent::UnitDied {
-                        pos: math::FxVec3::new(
-                            math::Fx::from_f32(pos.x),
-                            math::Fx::from_f32(pos.y),
-                            math::Fx::from_f32(pos.z),
-                        ),
-                        blueprint: bp.id,
-                        owner: 1,
-                        airborne: air,
-                        complete: true,
-                    });
-                }
-                continue;
-            }
             let pilot = v.kind == 17;
-            let drone = v.kind == 18 && v.r == 10;
+            let drone = v.kind == 18;
+            let shard = drone && v.r == 5;
             if !pilot && !drone && v.kind > 13 {
                 continue;
             }
             let key = if pilot {
                 FRAMES[self.pilots[v.id as usize].craft as usize].to_owned()
+            } else if shard {
+                "regency_t5_shard".into()
             } else if drone {
-                "aster_t1_air_scout".into()
-            } else if v.kind == 11 {
-                FLAGS[self.map.region as usize].into()
-            } else if v.kind == 12 {
-                format("{}_t2_point_defense", ["aster", "aster", "regency", "edict"][self.map.region as usize])
+                WINGS[v.aux as usize].into()
             } else {
-                format(
-                    "{}_{}",
-                    ["aster", "edict", "regency"][self.map.faction as usize],
-                    TYPES[v.kind as usize],
-                )
+                foe_model(self.map, v.kind)
             };
             let Some(bp) = book
                 .unit_by_key(@key)
@@ -176,15 +276,7 @@ extend Deck {
             };
             let air = pilot || drone || matches(v.kind, 6 | 9..=12);
             let height = if v.kind == 12 {
-                // Sink the pedestals into the rifle houses and casemates.
-                // Heights follow the deck profile in normalized arena points.
-                let deck = [
-                    [175., 138., 138., 175.],
-                    [214., 108., 108., 176.],
-                    [84., 84., 84., 84.],
-                    [118., 118., 162., 162.],
-                ][self.map.region as usize][(v.id - 1).clamp(0, 3) as usize];
-                plane + clearance + 50. + unit * deck
+                plane + clearance + 50. + gun_height(self.map.region, v.id, unit)
             } else if v.kind == 11 {
                 plane + clearance + 50.
             } else if air {
@@ -192,13 +284,15 @@ extend Deck {
             } else {
                 call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water)
             };
-            let pos = if air { lift(height - plane) } else { q.extend(height) };
+            let pos = lift(height - plane);
             let heading = -(v.angle as f32) * angles::TAU / 65536.;
             let turret_yaw = -(v.turret as f32) * angles::TAU / 65536.;
             let bank = if pilot { self.pilots[v.id as usize].bank as f32 / 1000. } else { 0. };
             let id = 0x0e000000
                 + if pilot {
                     100
+                } else if shard {
+                    120
                 } else if drone {
                     110
                 } else {
@@ -211,17 +305,20 @@ extend Deck {
                 11 => HALF_LENGTH as f32,
                 12 => 34.,
                 17 => 27.,
-                18 => 15.,
+                18 => if shard { 10. } else { 17. },
                 5..=7 | 9 => 30.,
                 _ => v.r as f32,
             };
             let scale =
-                (radius * unit * (1. - (height - plane) / cam.distance)) / bp.radius.to_f32().max(0.1);
+                radius * unit * (1. - ((height - plane) / cam.distance).min(0.55))
+                    / bp.radius.to_f32().max(0.1);
             frame.units.push(
                 UnitInstance {
                     unit_id: id,
                     blueprint: bp.id.0 as u32,
-                    owner_flags: if pilot || drone { [5, 2, 10, 3][v.id as usize] } else { 1 },
+                    owner_flags: if pilot || drone {
+                        [5, 2, 10, 3][if shard { v.aux } else { v.id } as usize]
+                    } else { 1 },
                     pos: pos.to_array(),
                     prev_pos: pos.to_array(),
                     heading,
@@ -230,7 +327,7 @@ extend Deck {
                     prev_turret_yaw: turret_yaw,
                     bank: [bank, bank],
                     radius: bp.radius.to_f32(),
-                    health: if pilot { 1. } else { (v.aux & 255) as f32 / 100. },
+                    health: if pilot || drone { 1. } else { (v.aux & 255) as f32 / 100. },
                     build: 1.,
                     ..Default::default()
                 }
@@ -249,6 +346,51 @@ extend Deck {
                 });
             }
         }
+        if matches(self.map.phase, STORE | RECOVERY | EXITS) {
+            let h = self.pilots[self.local];
+            for n in 0..6 {
+                let gate = n < 3;
+                let j = n % 3;
+                let q = at(Vec2::new(GATE_X[j] as f32, if gate { GATE_Y } else { PAD_Y } as f32));
+                if self.pad_heights.len() == edits.len() {
+                    self.pad_heights.push(call::<f32>(Request::Ground(q)).max(water + 1.));
+                }
+                let z = self.pad_heights[edits.len()];
+                let half = Vec2::splat(unit * 79.);
+                edits.push(canvas::Plateau { min: q - half, max: q + half, height: z });
+                let open = self.map.phase == EXITS || (self.map.phase == STORE && h.shopping());
+                let key = if gate {
+                    ["aster_t1_transit_gate", "edict_t1_transit_gate", "regency_t1_transit_gate"][j]
+                } else if h.shopping() {
+                    ["aster_t1_reclaimer", "aster_t1_air_factory", "aster_t2_aggregator"][j]
+                } else if self.map.phase == EXITS || h.claimed != 0 {
+                    continue;
+                } else if h.menu == 0 {
+                    if j != 1 { continue; }
+                    "aster_materials_storage"
+                } else if h.offers[j] < 0 {
+                    continue;
+                } else if h.menu == 12 {
+                    FRAMES[h.craft as usize]
+                } else {
+                    PATRONS[CARDS[h.offers[j] as usize].owners[0]]
+                };
+                if let Some(bp) = book.unit_by_key(key) {
+                    let angle = if gate { -angles::FRAC_PI_2 } else { -0.67 };
+                    let pos = q.extend(z).to_array();
+                    let radius = if gate { 86. } else { 62. };
+                    frame.units.push(UnitInstance {
+                        unit_id: 0x0c000000 + n as u32,
+                        blueprint: bp.id.0 as u32,
+                        owner_flags: if gate && !open { 7 } else { [5, 2, 10][j] },
+                        pos, prev_pos: pos, heading: angle, prev_heading: angle,
+                        radius: bp.radius.to_f32(), health: 1., build: 1.,
+                        ..Default::default()
+                    }.with_scale(radius * unit / bp.radius.to_f32().max(0.1)));
+                }
+            }
+        }
+        self.aftermath(~frame, book, @cam, origin, unit, plane, water, clearance);
         self.drawn_tick = self.tick;
         call::<()>(Request::Relief(edits));
         call::<()>(Request::Scenery(scenery));
@@ -262,17 +404,19 @@ extend Deck {
         let at = |x, y| self.point(x, y, size);
         let lo = at(WEST, NORTH);
         let hi = at(EAST, SOUTH);
-        if h.menu == 0 {
-            perimeter(ui, lo, hi, at(h.x, h.y));
-        }
+        perimeter(ui, lo, hi, at(h.x, h.y));
         for v in @self.objects {
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
             let col = rgb(v.tint, 0.98);
+            let t = if self.reduced_motion { 0. } else { ui.time };
+            if v.kind <= 13 {
+                status_fx(ui, q, r.min(48. * z), *v, t);
+            }
             let dir = Vec2::from_angle(v.angle as f32 * angles::TAU / 65536.);
             match v.kind {
                 12 | 35 => {
-                    let hot = v.kind == 12 && v.aux >> 16 <= 18;
+                    let hot = v.kind == 12 && (v.aux >> 16) & 255 <= 18;
                     let tint = if hot { RED } else { GOLD };
                     let a = v.turret as f32 * angles::TAU / 65536.;
                     let bore = Vec2::from_angle(a);
@@ -309,6 +453,16 @@ extend Deck {
                     let label = if v.aux & 256 != 0 { GOLD } else { WHITE };
                     let text = TAGS[v.kind as usize];
                     let target = v.aux & 256 != 0;
+                    if self.map.wave > 0 && (q.x < 10. || q.y < 76. || q.x > size.x - 10. || q.y > size.y - 90.) {
+                        let mid = size * 0.5;
+                        let d = (q - mid).normalize_or_zero();
+                        let edge = mid - Vec2::new(25., 104.);
+                        let arrow = mid + d * (edge.x / d.x.abs().max(0.001)).min(edge.y / d.y.abs().max(0.001));
+                        ui.dot(arrow, 11., rgb(DARK, 0.85));
+                        ui.triangle(arrow + d * 9., arrow - d * 5. + d.perp() * 6.,
+                            arrow - d * 5. - d.perp() * 6., rgb(GOLD, 1.));
+                        continue;
+                    }
                     if target || matches(v.kind, 0..=5) {
                         let a = if target {
                             q.clamp(Vec2::new(64., 126. + r), size - Vec2::new(64., 81.))
@@ -338,19 +492,15 @@ extend Deck {
                     if v.aux & 512 != 0 {
                         ui.arc(q, r + 5., 0.15, angles::PI - 0.15, 2., rgb(BLUE, 0.76));
                     }
-                    for (k, tint) in
-                        [BLUE, GOLD, PAINT[2], PAINT[3], PAINT[1], PAINT[5]].into_iter().enumerate()
-                    {
-                        if v.aux & (1024 << k) != 0 {
-                            ui.dot(q + Vec2::new(k as f32 * 8. - 18., r + 6.), 3.6, rgb(tint, 1.));
-                        }
-                    }
                 }
+                46 => muzzle_flash(ui, q, dir, z, *v, self.reduced_motion),
+                45 => burn_trail(ui, q, at(v.r, v.aux), dir, z, *v, self.reduced_motion),
+                32 | 43 | 44 => civilian_fx(ui, *v, q, r),
                 15 => mountain(ui, q, r, q.distance(at(h.x, h.y)) < r + 110. * z),
                 17 => {
                     let p = self.pilots[v.id as usize];
                     if p.hp > 0 {
-                        let drive = if p.dash > 47 { 2.2 } else { 1. };
+                        let drive = if v.aux > 0 { 1.6 } else { 1. };
                         for side in [-1., 1.] {
                             let tail = q - dir * (r * 0.67) + dir.perp() * (side * r * 0.24);
                             ui.triangle(
@@ -375,24 +525,7 @@ extend Deck {
                         if p.has(RESERVE_FIELD) && p.barrier == 0 {
                             ring(ui, q, r + 10., BLUE, 0.9);
                         }
-                        let perfect = if p.fitted(1) { 13 } else { 20 };
-                        if p.charge > 0 {
-                            ui.arc(
-                                q,
-                                r + 15.,
-                                0.,
-                                angles::TAU * p.charge as f32 / 36.,
-                                4.,
-                                rgb(
-                                    if (perfect..=perfect + 5).contains(@p.charge) {
-                                        GOLD
-                                    } else {
-                                        BLUE
-                                    },
-                                    1.,
-                                ),
-                            );
-                        }
+                        winding(ui, p, q, r, dir, t);
                         if v.id as usize == self.local {
                             // Keep the aircraft legible over asphalt and incoming fire.
                             for k in 0..4 {
@@ -413,30 +546,30 @@ extend Deck {
                     }
                 }
                 19 => {
-                    ui.dot(q, r * 1.5, rgb(0xe72b1b, 0.28));
-                    ui.dot(q, r * 0.89, rgb(0xfd3822, 1.));
+                    ui.stroke(q, q - dir * r * 2.2, r, rgb(v.tint, 0.5));
+                    ui.dot(q, r * 1.5, rgb(v.tint, 0.28));
+                    ui.dot(q, r * 0.89, col);
                     ui.dot(q, r * 0.53, rgb(0xffefd4, 1.));
                 }
                 18 if v.r == 10 => {
                     for j in 0..3 {
-                        let a = ui.time * 1.7 + j as f32 * angles::TAU / 3.;
+                        let a = t * 1.7 + j as f32 * angles::TAU / 3.;
                         ui.arc(q, r * 1.7, a, a + 1.25, 2., col);
                     }
                 }
-                18 | 25 => {
+                18 => {
+                    ui.stroke(q - dir * r, q - dir * r * 3.1, 2.4, col);
+                }
+                25 => {
                     ui.dot(q, r + 2., rgb(DARK, 0.83));
                     ui.dot(q, r, col);
                     ui.dot(q, r * 0.42, rgb(WHITE, 1.));
                 }
-                20 => {
-                    if v.aux & 2 != 0 {
-                        ui.dot(q, r, col);
-                    }
-                    if v.aux & 1 != 0 {
-                        ring(ui, q, r, BLUE, 0.95);
-                    }
-                    ui.stroke(q - dir * r * 2., q, r * 1.2, col);
-                    ui.stroke(q - dir * r * 1.9, q, r * 0.46, rgb(WHITE, 1.));
+                20 => round_fx(ui, q, r, *v, dir, t),
+                21 if v.turret == 4 => {
+                    ui.dot(q, r, rgb(v.tint, 0.14));
+                    ring(ui, q, r, WHITE, 1.);
+                    ring(ui, q, r * 0.87, v.tint, 0.91);
                 }
                 21 | 24 => ring(ui, q, r, v.tint, 0.88),
                 22 => {
@@ -455,8 +588,15 @@ extend Deck {
                         ui.diamond(from.lerp(to, (ui.time * 0.6).fract()), 3., rgb(BLUE, 1.));
                     }
                 }
+                23 if v.tint == PAINT[1] => arc_link(ui, q, at(v.r, v.aux), v.tint, t),
                 23 => ui.stroke(q, at(v.r, v.aux), 1.6, rgb(v.tint, 0.58)),
                 26..=29 => {
+                    if v.kind == 27 {
+                        for j in 0..5 {
+                            let p = q + Vec2::from_angle(j as f32 * 1.257) * r * 0.58;
+                            blaze(ui, p, 0.24 * r, t + j as f32 * 0.31);
+                        }
+                    }
                     ui.dot(q, r, rgb(v.tint, 0.19));
                     ring(ui, q, r, v.tint, 0.92);
                     let t = ui.time * 3.;
@@ -474,11 +614,13 @@ extend Deck {
             }
         }
         let b = self.map;
-        if h.menu != 0 {
-            return;
-        }
-        if matches(b.phase, EXITS | STORE) {
-            self.exits(ui);
+        if matches(b.phase, RECOVERY | EXITS | STORE) {
+            if b.phase == EXITS || (b.phase == STORE && h.shopping()) {
+                self.exits(ui);
+            }
+            if b.phase != EXITS {
+                self.stations(ui);
+            }
         }
         let cx = size.x * 0.5;
         let w = (size.x * 0.24).min(358.);
@@ -497,10 +639,14 @@ extend Deck {
                 MISSIONS[b.mission as usize],
             ),
         );
+        let currency = matches(b.reward, 9 | 14);
+        if currency {
+            reward_seal(ui, Vec2::new(38., 58.), 10., b.reward as usize, gold);
+        }
         ui.label_fit_left(
-            30.,
+            if currency { 55. } else { 30. },
             58.,
-            w - 32.,
+            w - if currency { 57. } else { 32. },
             pen::VALUE.tone(gold),
             @format("Reward    {}", REWARDS[b.reward as usize]),
         );
@@ -546,15 +692,26 @@ extend Deck {
         } else {
             let objective = if b.phase == PREVIEW {
                 "Seed preview".into()
+            } else if b.phase == RECOVERY {
+                if h.claimed != 0 {
+                    if h.installing > 0 { "Reward secured".into() } else { "Waiting for squad".into() }
+                } else if h.menu != 0 {
+                    format("Choose one   /   {}", REWARDS[(h.menu - 1) as usize])
+                } else {
+                    format("Collect   /   {}", REWARDS[b.reward as usize])
+                }
             } else if b.phase != FLIGHT {
-                "Choose a route".into()
+                if b.phase == STORE { "Market".into() } else { "Choose a Transit Gate".into() }
             } else if b.mission == 5 {
                 format("Survive   {}s", b.seconds)
+            } else if b.next_wave > 0 {
+                format("Wave {} incoming   ·   {:.1}s", b.wave + 1, b.next_wave as f32 / RATE as f32)
             } else {
                 format(
-                    "{} {}     {}{}",
+                    "Wave {}/3    ·    {} {}    {}{}",
+                    b.wave,
                     b.targets,
-                    if b.targets == 1 { "target" } else { "targets" },
+                    if b.targets == 1 { "enemy" } else { "enemies" },
                     if b.power > 0 { "Cut power   " } else { "" },
                     if b.bonus == 1 { "+ Radar" } else { "" },
                 )
@@ -565,15 +722,16 @@ extend Deck {
         }
         let rx = size.x - 12.;
         ui.fill_cut(Rect::new(rx - w, 12., w, 66.), 10., rgb(DARK, 0.94));
-        ui.label_right(
-            rx - 15.,
-            33.,
-            pen::VALUE,
-            @format("{} Credits     +{} Salvage", h.credits, h.earned),
-        );
-        ui.label_right(
-            rx - 15.,
-            57.,
+        let balances = Rect::new(rx - w + 8., 18., w - 16., 28.);
+        let compact = w < 288.;
+        let credits = if compact { format("{}", h.credits) } else { format("{} Credits", h.credits) };
+        let salvage = if compact { format("+{}", h.earned) } else { format("+{} Salvage", h.earned) };
+        wallet(ui, balances.grid(2, 1, 0, 6.), 9, @credits);
+        wallet(ui, balances.grid(2, 1, 1, 6.), 14, @salvage);
+        ui.label_fit(
+            rx - w * 0.5,
+            60.,
+            w - 17.,
             pen::CAPTION_DIM,
             if b.mission == 9 {
                 "Destroy the guns to thin the barrage"

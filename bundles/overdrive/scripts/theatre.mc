@@ -3,10 +3,10 @@
 import root::catalog::*;
 const RATE: i32 = 30;
 // Keep the surveyed lots in place. The outer belt is open flanking airspace.
-const WEST: i32 = -240;
-const EAST: i32 = 1840;
-const NORTH: i32 = -160;
-const SOUTH: i32 = 1280;
+const WEST: i32 = -400;
+const EAST: i32 = 2000;
+const NORTH: i32 = -400;
+const SOUTH: i32 = 1520;
 const HANGAR: i32 = 180;
 const LOG: i32 = 181;
 const MAP: i32 = 182;
@@ -85,7 +85,7 @@ const MISSIONS: [literal; 10] = [
     "Survive",
     "Strike",
     "Experimental",
-    "Dock",
+    "Market",
     "Flagship",
 ];
 const REGIONS: [literal; 4] = ["Reef", "Mesa", "Glacier", "Caldera"];
@@ -171,6 +171,8 @@ record Brief {
     mission: i32,
     reward: i32,
     targets: i32,
+    wave: i32,
+    next_wave: i32,
     seconds: i32,
     seed: u32,
     faction: i32,
@@ -190,6 +192,9 @@ record PilotLog {
     dash: i32,
     special: i32,
     charge: i32,
+    vent: i32,
+    // Fire event on the launch tick only. 100 = full, 125 = timed rail.
+    impulse: i32,
     guard: i32,
     barrier: i32,
     dome: i32,
@@ -198,6 +203,8 @@ record PilotLog {
     earned: i32,
     rerolls: i32,
     selection: i32,
+    claimed: i32,
+    installing: i32,
     offline: i32,
     menu: i32,
     offers: [i32; 3],
@@ -207,6 +214,26 @@ record PilotLog {
     cards: [[u8; 15]; 12],
 }
 extend PilotLog {
+    query sweet_spot() -> i32 {
+        if self.fitted(1) { 13 } else { 20 }
+    }
+    query rail_power() -> i32 {
+        let start = self.sweet_spot();
+        if (start..=start + 5).contains(@self.charge) {
+            125
+        } else {
+            (100 * self.charge / start).min(100)
+        }
+    }
+    query station() -> Option<usize> {
+        (0..3).find(|@j| {
+            (self.y - PAD_Y).pow(2) + (self.x - GATE_X[j]).pow(2) <= PICKUP_RADIUS.pow(2)
+                && if self.menu == 0 { j == 1 } else { self.menu == 18 || self.offers[j] >= 0 }
+        })
+    }
+    query shopping() -> bool {
+        self.menu == 18
+    }
     query level(c: usize) -> u8 {
         self.cards[c / 15][c % 15]
     }
@@ -227,7 +254,7 @@ extend PilotLog {
     query core(slot: usize) -> Option<usize> {
         (0..9).map(|s| s * 15 + slot).find(|@c| self.has(c))
     }
-    query replaceable(c: usize) -> Option<usize> {
+    query occupant(c: usize) -> Option<usize> {
         if c < 135 && c % 15 < 4 {
             self.core(c % 15)
         } else {
@@ -236,16 +263,18 @@ extend PilotLog {
     }
     query eligible(c: usize) -> bool {
         !self.has(c)
+            && self.occupant(c).is_none()
             && CARDS[c]
                 .groups
                 .iter()
                 .all(|group| group[0] == 255 || group.iter().any(|@k| k != 255 && self.has(k as usize)))
     }
     update install(c: usize) {
-        if let Some(old) = self.replaceable(c) {
-            self.cards[old / 15][old % 15] = 0;
+        // Selecting another offer must never delete a core or reset an
+        // existing upgrade. Only Calibration and Promotion mutate a rank.
+        if self.occupant(c).is_none() && !self.has(c) {
+            self.cards[c / 15][c % 15] = 1;
         }
-        self.cards[c / 15][c % 15] = 1;
     }
     query fitted(i: i32) -> bool {
         self.mods & (1 << i) != 0
@@ -271,6 +300,10 @@ const DEFEAT: i32 = 2;
 const VICTORY: i32 = 3;
 const STORE: i32 = 4;
 const PREVIEW: i32 = 5;
+const RECOVERY: i32 = 6;
+const PAD_Y: i32 = 560;
+const PICKUP_RADIUS: i32 = 108;
+const INSTALL_TIME: i32 = 24;
 const SHOOT: i64 = 16;
 const CAST: i64 = 32;
 const ROLL: i64 = 64;

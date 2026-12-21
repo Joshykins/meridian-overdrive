@@ -6,9 +6,12 @@ include radios;
 include livery;
 include insignia;
 include panels;
+include upgrades;
 include district;
 include perimeter;
 include portals;
+include warning;
+include ordnance;
 include airspace;
 const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
 const KITS: [literal; 3] =
@@ -33,6 +36,16 @@ struct Deck [default] {
     threat: i32,
     active: bool,
     paused: bool,
+    settings: bool,
+    fx_gain: f32,
+    music_off: bool,
+    reduced_motion: bool,
+    panel_id: i32,
+    panel_time: f32,
+    panel_size: Vec2,
+    preview_key: (i32, usize, i32),
+    preview_start: f32,
+    preview_last: f32,
     transition: bool,
     elapsed: f32,
     focus: Vec2,
@@ -51,7 +64,17 @@ struct Deck [default] {
     waiting: bool,
     queued: Queue<[Command; 4]>,
     jump: u32,
+    hurt_at: u32,
+    lost_hp: i32,
+    alarm: u32,
+    installed: i32,
+    install_kind: usize,
+    opened: u32,
     drawn_tick: u32,
+    drawn_viewport: Vec2,
+    drawn_zoom: f32,
+    civic_meshes: List<(i32, List<UnitInstance>)>,
+    losses: List<(Glyph, u32)>,
     pad_heights: List<f32>,
     stage: String,
     tree: usize,
@@ -67,6 +90,7 @@ extend Deck {
             threat: 100,
             pace: 100,
             zoom: 1.,
+            fx_gain: 1.,
             ..Default::default()
         };
         if d.editor || fixed {
@@ -114,6 +138,9 @@ extend Deck {
         self.map = r.read(MAP).ok_or("Missing operation")?;
         if self.tick == 0 || room != self.map.room {
             self.pad_heights.clear();
+            self.civic_meshes.clear();
+            self.drawn_tick = 0;
+            self.losses.clear();
         }
         self.pilots = r.rows(LOG, 4).ok_or("Missing pilots")?;
         self.objects = r.rows(DRAW, 800).ok_or("Missing scene")?;
@@ -121,6 +148,13 @@ extend Deck {
             return Err("Invalid roster".into());
         }
         self.tick = self.tick.wrapping_add(1);
+        // Several simulation steps may precede a draw. Record every
+        // loss once, even the last kill before the reward phase.
+        for v in @self.objects {
+            if v.kind == 33 || (v.kind == 44 && v.aux != 0) {
+                self.losses.push((*v, self.tick));
+            }
+        }
         Ok(())
     }
     update begin(seed: u32, seats: @[i64], preview: bool) -> Result<(), String> {
@@ -140,6 +174,7 @@ extend Deck {
         }
         self.active = true;
         self.paused = false;
+        self.settings = false;
         self.transition = true;
         self.elapsed = 0.;
         self.paid = 0;
@@ -148,6 +183,9 @@ extend Deck {
         self.queued.clear();
         self.tick = 0;
         self.jump = 0;
+        self.hurt_at = 0;
+        self.alarm = 0;
+        self.opened = 0;
         self.tree = 0;
         self.detail = 0;
         self.flight = seed as i64 + 1;
@@ -174,6 +212,7 @@ extend Deck {
         }
         self.active = false;
         self.paused = false;
+        self.settings = false;
         self.local = 0;
         self.reroll();
         self.waiting = false;
@@ -189,6 +228,15 @@ extend Deck {
     update camera(size: Vec2) {
         let h = self.pilots[self.local];
         // Keep all four batteries and the flagship's firing lanes in frame.
+        // Bring the stations into view as you approach, but never lose
+        // the pilot at either edge of the larger combat envelope.
+        if matches(self.map.phase, RECOVERY | EXITS | STORE) {
+            let extent = (h.x - 800).abs().max(790) as f32 + 135.;
+            let rise = (h.y - 410).abs().max(550) as f32 + 110.;
+            self.focus = Vec2::new(800., 410.);
+            self.zoom = (size.x / (2. * extent)).min((size.y - 190.) / (2. * rise));
+            return;
+        }
         let whole = self.map.phase != FLIGHT || self.map.mission == 9;
         self.zoom = if whole {
             (size.x / (EAST - WEST + 160) as f32).min((size.y - 170.) / (SOUTH - NORTH) as f32)
@@ -228,8 +276,13 @@ extend Deck {
             self.waiting = true;
         }
         let inspect = ui.input.held.contains(@Key::Tab);
+        let compare = self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC);
         if ui.input.key(Key::Escape) {
-            self.paused = !self.paused;
+            if self.settings {
+                self.settings = false;
+            } else {
+                self.paused = !self.paused;
+            }
         }
         if self.stage == "flight" && self.tick < 90 && self.map.phase == FLIGHT {
             self.keys = (if self.tick < 45 { 4 } else { 2 })
@@ -247,10 +300,10 @@ extend Deck {
             self.paused = true;
         }
         self.camera(ui.size);
-        if self.net.is_none() && !self.paused && !inspect && self.stage != "flight" {
+        if self.net.is_none() && !self.paused && !inspect && !compare && self.stage != "flight" {
             self.local_input(ui);
         }
-        if self.net.is_some() || (!self.paused && !inspect) {
+        if self.net.is_some() || (!self.paused && !inspect && !compare) {
             self.elapsed = (self.elapsed + ui.dt.clamp(0., 0.15) * RATE as f32).min(6.);
             let mut steps = 0;
             while (self.elapsed >= 1. || self.queued.len() > 9) && steps < 8 {
@@ -275,11 +328,12 @@ extend Deck {
                     });
                 }
                 let prev = self.pilots[self.local];
+                let phase = self.map.phase;
                 let room = self.map.room;
                 self.apply(canvas::step(events))?;
                 if self.map.room != room {
                     self.jump = self.tick;
-                    ui.audio.cue("regency_warp_arrive", 0.5, 0., 1.2);
+                    ui.audio.cue("regency_warp_arrive", 0.5 * self.fx_gain, 0., 1.2);
                 }
                 let h = self.pilots[self.local];
                 if (1..=9).contains(@h.menu) && (prev.menu != h.menu || prev.offers != h.offers) {
@@ -290,27 +344,21 @@ extend Deck {
                         self.detail = c as usize;
                     }
                 }
+                self.weapon_audio(ui, prev, h);
+                self.feedback(ui, phase, prev, h);
                 let sound = if self.objects.iter().any(|v| v.kind == 24 && v.tint == 0xffdc59) {
                     "od_parry"
                 } else if self.objects.iter().any(|v| (v.kind == 29 || v.kind == 30) && v.aux == 31) {
                     "od_glance"
-                } else if h.hp < prev.hp {
-                    "od_break"
-                } else if h.dash > prev.dash {
-                    "od_dash"
-                } else if h.special > prev.special {
-                    "od_rupture"
                 } else if h.earned > prev.earned {
                     "od_cache"
                 } else if h.barrier > prev.barrier {
                     "od_guard"
-                } else if h.charge == 0 && prev.charge > 0 {
-                    "od_shear"
                 } else {
                     ""
                 };
                 if !sound.is_empty() {
-                    ui.audio.cue(sound, 0.58, 0., 1.);
+                    ui.audio.cue(sound, 0.58 * self.fx_gain, 0., 1.);
                 }
                 self.elapsed = (self.elapsed - 1.).max(0.);
                 steps += 1;
@@ -321,15 +369,20 @@ extend Deck {
             self.profile(0, h.earned)?;
         }
         self.camera(ui.size);
-        if !inspect {
+        if !inspect && !compare {
             self.hud(ui);
+            self.warning(ui);
             if self.jump != 0
                 && self.tick.wrapping_sub(self.jump) < (protocol::WARP_END - protocol::WARP_OUT) as u32
             {
                 self.transit(ui);
             }
         }
-        music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
+        if self.music_off {
+            ui.audio.music("", false);
+        } else {
+            music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
+        }
         out.world = true;
         out.destination = take(~self.transition);
         out.signals = list[
@@ -345,8 +398,15 @@ extend Deck {
             self.generator(ui)?;
         } else if inspect {
             self.inspect(ui);
-        } else if h.menu != 0 {
+        } else if compare && h.menu != 0 {
             self.menu(ui, h);
+        } else {
+            self.close_panel(ui);
+            if h.menu != 0 && h.installing == 0 {
+                if let Some(j) = h.station() {
+                    self.offer_preview(ui, h, j);
+                }
+            }
         }
         Ok(())
     }

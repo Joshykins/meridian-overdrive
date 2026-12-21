@@ -28,10 +28,24 @@ struct Bolt [default] {
     color: u32,
     spare: bool,
     full: bool,
+    impulse: i32,
     target: Option<usize>,
 }
 extend Pilot {
+    update reset_weapons() {
+        self.h.charge = 0;
+        self.h.impulse = 0;
+        self.h.vent = 0;
+        self.firing = false;
+        self.muzzle.id = 0;
+        self.wake = 0;
+        self.dash_time = 0;
+    }
     update timers() {
+        self.h.impulse = 0;
+        dec(~self.wake);
+        dec(~self.muzzle.id);
+        dec(~self.h.vent);
         for v in [
             ~self.h.guard,
             ~self.h.dash,
@@ -122,6 +136,7 @@ extend Sortie {
             life,
             r,
             power: damage * 100,
+            impulse: if slot == ATTACK || slot == SPECIAL { h.impulse } else { 0 },
             pierce: pierce + extra + if (pierce + extra) > 0 && h.has(DEEP_BORE) { 1 } else { 0 },
             reflect,
             seek,
@@ -159,6 +174,8 @@ extend Sortie {
         if bits & ROLL != 0 && p.h.dash == 0 {
             p.direction = dir;
             p.dash_time = 6;
+            p.departure = pos;
+            p.wake = 14;
             p.h.dash = 54 * (100 - p.h.stat(LIGHT_FRAME, 15, 3)) / 100;
             p.h.guard = p.h.guard.max(7);
             if p.h.has(OVERTAKE) {
@@ -189,64 +206,70 @@ extend Sortie {
         };
         let q = pos.go(if dash { p.direction } else { dir }, speed);
         let q = Pos(q.0.clamp(WEST + 20, EAST - 20), q.1.clamp(NORTH + 20, SOUTH - 20));
-        if !self.blocked(Pos(q.0, pos.1), true) {
+        if !screened(@self.peaks, pos, Pos(q.0, pos.1), 14) {
             self.pilots[i].h.x = q.0;
         }
-        if !self.blocked(Pos(self.pilots[i].h.x, q.1), true) {
+        let slide = self.pilots[i].pos();
+        if !screened(@self.peaks, slide, Pos(slide.0, q.1), 14) {
             self.pilots[i].h.y = q.1;
-        }
-        if self.b.phase != FLIGHT {
-            return;
         }
         let p = ~self.pilots[i];
         let h = p.h;
         let pos = p.pos();
-        if p.wind > 0 {
-            p.wind -= 1;
-            if p.wind == 0 {
-                p.cooldown = 14;
-                p.h.special = 33000;
-                p.first = true;
-                match h.craft {
-                    0 => {
-                        for k in -4..=4 {
-                            self.launch(
-                                i,
-                                SPECIAL,
-                                pos,
-                                a + k * 1720,
-                                26,
-                                26,
-                                11,
-                                58,
-                                if h.fitted(2) { 60 } else { 0 },
-                                false,
-                            );
-                        }
+        if dash {
+            p.arrival = pos;
+        }
+        // Q is a press edge, independent of the primary's cycle. Cancel a
+        // held rail without leaking a shot. Heat vents after the salvo.
+        let special = bits & CAST != 0 && h.special == 0;
+        if special {
+            p.firing = false;
+            p.h.charge = 0;
+            p.h.impulse = 100;
+            p.h.vent = 15;
+            p.cooldown = 6;
+            p.h.special = 33000;
+            p.first = true;
+            match h.craft {
+                0 => {
+                    for k in -4..=4 {
+                        self.launch(
+                            i,
+                            SPECIAL,
+                            pos,
+                            a + k * 1720,
+                            26,
+                            26,
+                            11,
+                            58,
+                            if h.fitted(2) { 60 } else { 0 },
+                            false,
+                        );
                     }
-                    1 => {
-                        self.launch(i, SPECIAL, pos, a, 0, 2, 196, 155, 60, false);
-                        if h.fitted(2) {
-                            self.zone(7, i, pos, 196, 10, 0);
-                        }
+                }
+                1 => {
+                    let radius = 196;
+                    self.launch(i, SPECIAL, pos, a, 0, 2, radius, 155, 60, false);
+                    if h.fitted(2) {
+                        self.zone(7, i, pos, radius, 10, 0);
                     }
-                    _ => {
-                        // Launch off both wings. Split locks before doubling up.
-                        let count = if h.fitted(2) { 12 } else { 8 };
-                        let mut assigned = 0;
-                        for k in 0..count {
-                            let target = self.nearest(pos, assigned, 1000).or_else(|| {
-                                assigned = 0;
-                                self.nearest(pos, 0, 1000)
-                            });
-                            let next = self.bolts.len();
-                            let bearing = a + (2 * k + 1 - count) * 1390 * 8 / count;
-                            self.launch(i, SPECIAL, pos, bearing, 16, 63, 10, 48, 0, true);
-                            if let Some(b) = self.bolts.get_mut(next) {
-                                b.target = target;
-                                if let Some(j) = target {
-                                    assigned |= 1 << j;
-                                }
+                }
+                _ => {
+                    // Launch off both wings. Split locks before doubling up.
+                    let count = if h.fitted(2) { 12 } else { 8 };
+                    let mut assigned = 0;
+                    for k in 0..count {
+                        let target = self.nearest(pos, assigned, 1000).or_else(|| {
+                            assigned = 0;
+                            self.nearest(pos, 0, 1000)
+                        });
+                        let next = self.bolts.len();
+                        let bearing = a + (2 * k + 1 - count) * 1390 * 8 / count;
+                        self.launch(i, SPECIAL, pos, bearing, 16, 63, 10, 48, 0, true);
+                        if let Some(b) = self.bolts.get_mut(next) {
+                            b.target = target;
+                            if let Some(j) = target {
+                                assigned |= 1 << j;
                             }
                         }
                     }
@@ -254,21 +277,21 @@ extend Sortie {
             }
         } else if p.cooldown == 0 {
             let down = bits & SHOOT != 0;
-            if bits & CAST != 0 && h.special == 0 && !p.firing {
-                p.wind = if h.craft == 1 { 9 } else { 14 };
-            } else if down || p.firing {
+            if down || p.firing {
                 let rate = 100
                     + h.stat(QUICK_CYCLE, 12, 3)
                     + if p.cadence > 0 { 20 } else { 0 }
                     + if p.speed() { h.stat(RUN_AND_GUN, 30, 5) } else { 0 };
                 match h.craft {
                     0 => {
-                        let perfect = if h.fitted(1) { 13 } else { 20 };
+                        let perfect = h.sweet_spot();
                         if down && h.charge < 36 {
                             p.h.charge += 1;
                             p.firing = true;
                         } else {
-                            let dmg = if (perfect..=perfect + 5).contains(@h.charge) {
+                            let power = h.rail_power();
+                            p.h.impulse = power;
+                            let dmg = if power == 125 {
                                 235
                             } else {
                                 45 + h.charge.min(perfect) * 5
@@ -276,7 +299,8 @@ extend Sortie {
                             p.firing = false;
                             p.h.charge = 0;
                             p.cooldown = (600 / rate).max(3);
-                            self.launch(i, ATTACK, pos, a, 48, 23, 10, dmg, 60, false);
+                            let radius = 9 + power / 20;
+                            self.launch(i, ATTACK, pos, a, 48, 23, radius, dmg, 60, false);
                             if h.fitted(0) {
                                 self.launch(
                                     i,
@@ -285,7 +309,7 @@ extend Sortie {
                                     a,
                                     48,
                                     23,
-                                    8,
+                                    radius - 2,
                                     dmg / 2,
                                     60,
                                     false,
@@ -297,6 +321,7 @@ extend Sortie {
                         p.sequence += 1;
                         p.cooldown = (400 / rate).max(2);
                         let heavy = p.sequence % 5 == 0;
+                        p.h.impulse = if heavy { 100 } else { 35 };
                         let side = if p.sequence % 2 == 0 { 1 } else { -1 };
                         for k in 0..if heavy && h.fitted(0) { 2 } else { 1 } {
                             self.launch(
@@ -315,6 +340,7 @@ extend Sortie {
                     }
                     _ => {
                         p.cooldown = (900 / rate).max(5);
+                        p.h.impulse = 75;
                         self.launch(
                             i,
                             ATTACK,
@@ -334,6 +360,16 @@ extend Sortie {
                 }
             }
         }
+        let p = ~self.pilots[i];
+        if p.h.impulse > 0 {
+            let color = h.core(if special { 1 } else { 0 }).map_or(
+                if special || p.h.impulse == 125 { 0xffc869 } else { 0x73e9ff }, |c| PAINT[c / 15],
+            );
+            p.muzzle = pos.glyph(46, p.h.impulse, color);
+            p.muzzle.angle = a;
+            p.muzzle.aux = h.craft + if special { 3 } else { 0 };
+            p.muzzle.id = if special { 8 } else { 5 };
+        }
         self.drone(i);
     }
     update drone(i: usize) {
@@ -349,7 +385,7 @@ extend Sortie {
             .foes
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.hp > 0)
+            .filter(|(_, e)| e.hp > 0 && !screened(@self.peaks, q, e.pos, 0))
             .min_by_key(|(_, e)| {
                 let m = e.marks[i];
                 (
@@ -382,6 +418,10 @@ extend Sortie {
             _ => 60,
         };
         self.pilots[i].drone = (cooldown - if c == ESCORT { 6 } else { 2 } * p.h.boost(c)).max(6);
+        self.pilots[i].drone_face = a;
+        let mut pulse = q.glyph(47, (c / 15) as i32, PAINT[c / 15]);
+        pulse.id = i as i32;
+        self.fx.push(pulse);
         let next = self.bolts.len();
         match c {
             ESCORT => self.launch(i, DRONE, q, a, 0, 3, 100, 20, 60, false),
@@ -447,8 +487,18 @@ extend Sortie {
             b.life -= 1;
             let steps = if b.speed > 22 { 3 } else { 1 };
             for k in 0..steps {
-                b.pos = b.pos.go(b.a, b.speed * (k + 1) / steps - b.speed * k / steps);
-                if !b.pos.inside() || (b.speed > 0 && self.blocked(b.pos, false)) {
+                let next = b.pos.go(b.a, b.speed * (k + 1) / steps - b.speed * k / steps);
+                if b.speed > 0 && screened(@self.peaks, b.pos, next, b.r) {
+                    self.fx.push(next.glyph(24, 17, 0xffcf7e));
+                    b.life = 0;
+                    break;
+                }
+                if b.speed > 0 && self.hit_cover(b.pos, next, b.r) {
+                    b.life = 0;
+                    break;
+                }
+                b.pos = next;
+                if !b.pos.inside() {
                     b.life = 0;
                     break;
                 }
@@ -457,7 +507,9 @@ extend Sortie {
                 }
                 for j in 0..self.foes.len() {
                     let e = @self.foes[j];
-                    if e.hp <= 0 || b.mask & (1 << j) != 0 || !e.touches(b.pos, b.r) {
+                    if e.hp <= 0 || b.mask & (1 << j) != 0 || !e.touches(b.pos, b.r)
+                        || screened(@self.peaks, b.pos, e.pos, 0)
+                    {
                         continue;
                     }
                     if e.kind == CAPITAL && b.pierce == 0 && b.speed > 0

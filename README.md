@@ -12,19 +12,21 @@ Select a fighter in the hangar. Try any of the three in **Practice**. Choose **U
 | Reprisal | Alternate short-range Casimir repeaters. The heavier fifth round pierces. | Knock nearby aircraft away with a radial blast. |
 | Pilum | Send a fixed-width plasma crescent through each foe once. | Launch eight autonomous seekers. |
 
-Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Watch the cooldowns along the bottom. Attack and Special take turns. Hold **Tab** to inspect your loadout and hover over a sponsor card for its rules. **Esc** opens the flight menu. Solo pauses while you inspect or use the menu. Online combat continues.
+Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Watch the cooldowns along the bottom. Press **Q** to interrupt an attack or charge and fire the special immediately. Watch for the vent and ready cues. The Shrike rail warms from blue to gold and vents if held too long. Hold **Tab** to inspect your loadout and hover over a sponsor card for its rules. **Esc** opens the flight menu and settings. On clients with the Canvas profiler, **F1** shows performance tools. Solo pauses while you inspect or use the menu. Online combat continues.
 
-The red perimeter marks the limit of each 2,080 × 1,440 arena. Mountains have an amber outline and a peak icon. They stop aircraft and both sides’ projectiles. Hover for details. Fly and fire over civic buildings. Follow cyan power lines to disable shields. Destroy factories and hangars to interrupt reinforcements. Watch for engineers repairing targets, flak circles and the broad red lanes of capital weapons. Attack the guns on a flagship to reduce its fire.
+The red perimeter marks the limit of each 2,400 × 1,920 arena. Mountains have an amber outline and a peak icon. They stop aircraft and both sides’ projectiles. Hover for details. Fly over civilian buildings or use them as cover. They stop three projectiles from either side before collapsing. Wreckage stays clear of flight and fire. Follow cyan power lines to disable shields. Destroy factories and hangars to interrupt reinforcements. Watch for engineers repairing targets, flak circles and the broad red lanes of capital weapons. Attack the guns on a flagship to reduce its fire.
 
 ## Routes and rewards
 
-Fly through 30 destinations across Reef, Mesa, Glacier and Caldera. The regional bosses are at 8, 15, 23 and 30. After a clear, fly to a portal and press **E**. Its color and symbol identify the reward. The panel below names the reward and next mission. You earn that reward on completing the next objective. The last three approaches choose where you start the finale and each offers Salvage.
+Fly through 30 destinations across Reef, Mesa, Glacier and Caldera. The regional bosses are at 8, 15, 23 and 30. Most missions have three waves. Clear all hostiles, including reinforcements, to trigger the next wave. Survival uses a timer and flagships have their own objective.
 
-[Nine sponsors](docs/SPONSORS.md) offer 135 cards and 36 shared Duos. Pick one of the three offers. In the **Tab** flight log, gold diamonds mark installed cards, coloured rings mark eligible cards and grey padlocks mark locked cards. Select a sponsor or an occupied slot, then hover over a card to see its effect and unlock path. A prerequisite puts the card into the offer pool. Attack, Special, Dash and automatic Drone each have one core slot. Read the swap and its effect on future offers before replacing a core. Passives, supports, Legendaries and Duos have no slots.
+After a clear, fly to a reward and press **E** to collect it. Hold **C** to compare offers. Press **R** for a reroll when available. Firing, moving and dashing stay active between missions. The Transit Gates open when everyone present has collected their reward. Fly to a gate and press **E** to confirm. Its color and symbol identify the reward. The panel below names the reward and next mission. You earn that reward on completing the next objective. The last three approaches choose where you start the finale and each offers Salvage.
 
-Calibration Kits raise one of up to three installed, scalable cards to level 2 or 3. Promotions advance Common → Rare → Epic → Heroic while keeping the level. Weapon mods change the selected aircraft for this run. Spend Credits at a dock. Each pilot has separate stock and can reopen the counter with **E**. Unspent Credits expire.
+[Nine sponsors](docs/SPONSORS.md) offer 135 cards and 36 shared Duos. Pick one of the three offers. In the **Tab** flight log, gold diamonds mark installed cards, coloured rings mark eligible cards and grey padlocks mark locked cards. Select a sponsor or an occupied slot, then hover over a card to see its effect and unlock path. A prerequisite puts the card into the offer pool. Attack, Special, Dash and automatic Drone each have one core slot. Each installed core stays for the run. Other cores for its slot leave the offer pool, and upgrades preserve your build. Passives, supports, Legendaries and Duos have no slots.
 
-In **Online co-op**, create a private room or join with its code. Each pilot selects their own unlocked fighter before joining. Everyone has a separate camera, build, rewards and shop. Shared pickups pay once per active pilot. Hold **E** close to a downed pilot for two seconds to revive them. A combat clear brings downed pilots back at one third hull. A wipe ends the run. Finish all menu choices, then confirm at the **same gate**. Five seconds without commands removes a pilot from the vote. A reconnect can replay a short command gap while the client remains open.
+Calibration Kits raise one of up to three installed, scalable cards to level 2 or 3. Promotions advance Common → Rare → Epic → Heroic while keeping the level. Weapon mods change the selected aircraft for this run. At the **Market**, fly to one of three stalls and press **E** to buy. Each pilot has separate stock. Finish any purchased choice before leaving via a Transit Gate. Unspent Credits expire.
+
+In **Online co-op**, create a private room or join with its code. Each pilot selects their own unlocked fighter before joining. Everyone has a separate camera, build, rewards and shop. Shared pickups pay once per active pilot. Hold **E** close to a downed pilot for two seconds to revive them. A combat clear brings downed pilots back at one third hull. A wipe ends the run. Collect all rewards, then confirm at the **same gate**. Five seconds without commands removes a pilot from the vote. A reconnect can replay a short command gap while the client remains open.
 
 ## Permanent upgrades
 
@@ -47,11 +49,11 @@ Open **Test Range → Bundle → Overview** on Skyline, then open the complete p
 
 The editable [scripts](bundles/overdrive/scripts) own both guests. The [catalog](bundles/overdrive/scripts/catalog.mc) lists every effect, sponsor and prerequisite. Each gate requires one installed card from each populated group. The shared [protocol](bundles/overdrive/scripts/theatre.mc) contains prices, rank limits and tuning. [Rewards](bundles/overdrive/scripts/rewards.mc) sets card weights and route odds. [Operations](bundles/overdrive/scripts/operation.mc) defines encounter budgets, placement tags, production limits, terrain, timers and patterns. Use [the cockpit](bundles/overdrive/scripts/canvas/cockpit.mc) for input, the camera and session flow. The historical Rust guests and old boon guide are reference material.
 
-The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The seed selects a faction, linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes. The [ridge models](bundles/overdrive/scripts/district.mc) use the engine’s cliff faces and boulders. Every peak uses a radius of 58 for shot collision, with 14 more points of aircraft clearance. Peaks remain in place through the portal vote. The [boundary overlay](bundles/overdrive/scripts/perimeter.mc) uses the same bounds and radii as the simulation.
+The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The seed selects a faction, linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes. The [ridge models](bundles/overdrive/scripts/district.mc) use the engine’s cliff faces and boulders. Interior peaks use a radius of 58 for shot collision and outer ridges use 80 to 108. Aircraft need 14 more points of clearance. Peaks remain in place through the gate vote. The [boundary overlay](bundles/overdrive/scripts/perimeter.mc) uses the same bounds and radii as the simulation.
 
 If you move a sector, resurvey the highest terrain sample across the full arena and adjust the matching `clearance` in [airspace](bundles/overdrive/scripts/airspace.mc). The same offset lifts aircraft, projectiles and airborne explosions along the camera ray. The ground stays at its surveyed elevation.
 
-[Operations](bundles/overdrive/scripts/operation.mc) separates hull heading from relative turret yaw in `Foe.pose`. Flak platforms and capital batteries stay anchored while articulated mounts track their firing solution. For a visual check, compare frames 64 and 161 of the perimeter recording. The base edges stay parallel to the street while the barrels swing west.
+[Operations](bundles/overdrive/scripts/operation.mc) separates hull heading from relative turret yaw in `Foe.pose`. Flak platforms and capital batteries stay anchored while articulated mounts track their firing solution. For a visual check, follow a surviving platform in the perimeter recording. The base edges stay parallel to the street while the barrels swing west.
 
 Each flagship spans 912 arena points. Tune its collision width and weapon pivots with `BEAM` and `GUN_PORTS` in the shared protocol. Match the deck heights in [airspace](bundles/overdrive/scripts/airspace.mc) when moving a gun. Each segmented ring shows the health of one weapon, with a bearing mark that turns red as it prepares to fire. An ordinary shot aimed through the hull at a live deck gun hits the gun first. Destroyed weapons stop firing and leave scorch marks.
 
@@ -81,13 +83,15 @@ For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/targ
 
 ### Record a playtest
 
-After building, run `tests/record.sh` from this checkout. It applies [a scripted pilot](tests/reel.mc) to a temporary copy of the view and leaves the gameplay guest and downloadable builds alone. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour which use 108. The boss and fighter clips start directly in their respective rooms.
+After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. Only the handoff fixture also seeds boons, sets hull and shortens waves in the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour which use 108, and handoff which uses 71031. The boss and fighter clips start directly in their respective rooms.
 
 | Stage | Steps | Expected sequence |
 | --- | ---: | --- |
-| testudo | 505 | Earn a Testudo offer, install a core, inspect the flight log and take the weapon mod portal |
+| handoff | 530 | Charge and fire, take damage, dash, collect a boon, enter a Transit Gate and buy a repair in the Market |
+| panels | 132 | Inspect sponsor units, upgrade comparisons, pause settings, Market and hangar |
+| testudo | 505 | Fly the opening waves on the Testudo route |
 | perimeter | 220 | Fly along the southern and western no-entry zones |
-| siege | 555 | Shrike attacks both banks, chooses a Verdict boon, opens the collection and follows the weapon mod gate |
+| siege | 555 | Shrike attacks both banks on a Verdict route |
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
 | duel | 780 | Shrike breaks two batteries, defeats Dominion and earns a Verdict offer |
@@ -100,8 +104,8 @@ For the last three stages, the practice pilot uses an unmodified Shrike. It dash
 From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
 
 ```bash
-stage=siege
-steps=555
+stage=handoff
+steps=530
 frames=$(mktemp -d "$PWD/target/$stage.XXXXXX")
 export MERIDIAN_DEV=1 MERIDIAN_UI_QUICK=1 MERIDIAN_UI_STRIDE=1
 export MERIDIAN_OFFICIAL_BUNDLES="$(wslpath -w "$PWD/target/reel/official")"

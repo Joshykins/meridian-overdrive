@@ -79,25 +79,25 @@ fn detour(seed: u32) {
 fn cover() {
     let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
-        h: PilotLog { hp: 10000, max: 10000, x: 710, y: 400, ..Default::default() },
+        h: PilotLog { hp: 10000, max: 10000, x: 790, y: 400, ..Default::default() },
         ..Default::default()
     });
-    let ridge = Pos(800, 400);
+    let ridge = Pos(880, 400);
     s.peaks.push((ridge, 58));
     s.pilots[0].input.value = CONFIRM | ROLL | 2;
     for _ in 0..6 {
         s.fly(0);
     }
-    assert(s.pilots[0].h.x < 728);
+    assert(s.pilots[0].h.x < 808);
     assert(!s.blocked(s.pilots[0].orb(0, @s.peaks), false));
     for peaks in [true, false] {
         if !peaks {
             s.peaks.clear();
-            s.city.push(ridge.glyph(32, 0, 0));
+            s.block(ridge, 15, 0);
         }
-        s.launch(0, ATTACK, Pos(690, 400), 0, 48, 20, 9, 30, 60, false);
+        s.launch(0, ATTACK, Pos(770, 400), 0, 48, 20, 9, 30, 60, false);
         s.shots.push(Round {
-            pos: Pos(910, 400),
+            pos: Pos(990, 400),
             a: 32768,
             speed: 14,
             power: 200,
@@ -108,7 +108,13 @@ fn cover() {
             s.firearms();
             s.incoming();
         }
-        assert(s.bolts.is_empty() == peaks && s.shots.is_empty() == peaks);
+        assert(s.bolts.is_empty() && s.shots.is_empty());
+        if !peaks {
+            assert(s.city[0].angle == 1);
+            assert(s.hit_cover(Pos(770, 400), Pos(970, 400), 2));
+            assert(s.city[0].kind == RUBBLE && !s.hit_cover(Pos(770, 400), Pos(970, 400), 2));
+            assert(!s.blocked(ridge, true));
+        }
     }
     for (x, y, dir, end) in [
         (WEST + 26, 100, 1, Pos(WEST + 20, 100)),
@@ -179,14 +185,10 @@ fn flight_inputs(craft: i32) {
         s.fly(0);
     }
     assert(s.pilots[0].h.x == 912 && s.pilots[0].h.dash == 48);
-    // Simultaneous input starts just the special. Holding Attack through
-    // its windup must not leak a shot or a charge.
+    // A simultaneous Q launches on this step and suppresses the primary.
     s.pilots[0].input.value = CAST | SHOOT;
     s.fly(0);
     s.pilots[0].input.value = SHOOT;
-    for _ in 0..if craft == 1 { 9 } else { 14 } {
-        s.fly(0);
-    }
     assert(s.bolts.len() == [9, 1, 8][craft as usize]);
     assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
     assert(s.pilots[0].h.charge == 0);
@@ -232,8 +234,10 @@ fn rejoin_vote() {
     }
     s.enter(0, 14);
     s.clear();
+    s.claim_all();
     s.pilots[0].input.value = CONFIRM;
     s.pilots[1].lost = 149;
+    s.pilots[1].input.value = 0;
     s.advance();
     assert(s.pilots[1].h.offline == 0);
     s.advance();
@@ -306,7 +310,7 @@ fn proofs() {
                 let v = g
                     .iter()
                     .copied()
-                    .find(|@a| a != 255 && h.replaceable(a as usize).is_none())
+                    .find(|@a| a != 255 && h.occupant(a as usize).is_none())
                     .unwrap();
                 h.install(v as usize);
             }
@@ -318,7 +322,20 @@ fn proofs() {
     let mut h = PilotLog::default();
     h.install(MIRROR_SALVO);
     h.install(ARC_SHOT);
-    assert(h.core(0) == Some(ARC_SHOT) && !h.has(MIRROR_SALVO));
+    assert(h.core(0) == Some(MIRROR_SALVO) && !h.eligible(ARC_SHOT) && !h.has(ARC_SHOT));
+    let mut pilot = Pilot::default();
+    for j in 0..4 { pilot.h.install(90 + j); }
+    pilot.h.install(CRUSH);
+    pilot.h.cards[CRUSH / 15][CRUSH % 15] = 18;
+    for kind in [0, 6, WILD] {
+        pilot.offer(kind);
+        for k in pilot.h.offers {
+            assert(k < 0 || k >= 135 || k % 15 >= 4);
+        }
+        pilot.h.install(pilot.h.offers[0] as usize);
+        assert(pilot.h.level(CRUSH) == 18 && pilot.h.eligible(TIDAL_STRESS) == !pilot.h.has(TIDAL_STRESS));
+        for j in 0..4 { assert(pilot.h.core(j) == Some(90 + j)); }
+    }
 }
 extend Sortie {
     update rules() {
@@ -369,6 +386,7 @@ extend Sortie {
         self.b.reward = 14;
         self.clear();
         self.clear();
+        self.claim_all();
         for p in @self.pilots {
             assert(p.h.hp > 0 && p.h.earned == 30);
         }
@@ -389,7 +407,9 @@ extend Sortie {
         self.enter(8, 17);
         let p = ~self.pilots[0];
         p.h.credits = 50;
-        p.input.value = 1 << 10;
+        p.h.x = GATE_X[0];
+        p.h.y = PAD_Y;
+        p.input.value = USE;
         self.choose(0);
         self.choose(0);
         assert(self.pilots[0].h.credits == 15 && self.pilots[0].h.earned == 30);
@@ -404,6 +424,24 @@ extend Sortie {
     }
     // Exercise all destinations through the real success and gate handlers.
     // Only objective destruction and time expiry are accelerated.
+    update claim_all() {
+        assert(self.b.phase == RECOVERY);
+        for i in 0..self.pilots.len() {
+            let p = ~self.pilots[i];
+            let j = if p.h.menu == 0 { 1 } else { p.h.offers.iter().position(|@k| k >= 0).unwrap() };
+            p.h.x = GATE_X[j];
+            p.h.y = PAD_Y;
+            p.input.value = CONFIRM | USE;
+            if p.h.menu != 0 { self.choose(i); }
+        }
+        self.collect_reward();
+        for p in ~self.pilots {
+            assert(p.h.claimed == 1 && p.h.menu == 0);
+            p.h.installing = 0;
+        }
+        self.collect_reward();
+        assert(self.b.phase == EXITS);
+    }
     update route_check() {
         let room = self.b.room;
         assert(room >= 0 && room < 30);
@@ -428,12 +466,14 @@ extend Sortie {
                         e.hp = 0;
                     }
                 }
+                if self.b.next_wave > 0 { self.b.next_wave = 1; }
                 if self.finished() {
                     break;
                 }
             }
             assert(self.finished());
             self.clear();
+            if room < 29 { self.claim_all(); }
             let award = if self.b.mission == 9 { 25 } else { 5 };
             assert(self.pilots[0].h.earned == prev + award + if self.b.reward == 14 { 25 } else { 0 });
         }
@@ -443,15 +483,6 @@ extend Sortie {
         }
         let reward = self.b.gates[1];
         for i in 0..self.pilots.len() {
-            let p = ~self.pilots[i];
-            if p.h.menu != 0 {
-                p.input.value = if p.h.menu == MARKET + 1 {
-                    4 << 10
-                } else {
-                    (1 + p.h.offers.iter().position(|@v| v >= 0).unwrap() as i64) << 10
-                };
-                self.choose(i);
-            }
             let p = ~self.pilots[i];
             p.h.x = 800;
             p.h.y = 100;
@@ -478,8 +509,11 @@ extend Sortie {
         p.h.install(MIRROR_SALVO);
         p.offer(KIT);
         assert(p.h.offers == [0, -1, -1]);
-        p.input.value = 1 << 10;
+        p.h.x = GATE_X[0];
+        p.h.y = PAD_Y;
+        p.input.value = USE;
         self.choose(0);
+        self.pilots[0].h.installing = 0;
         self.pilots[0].offer(PROMOTE);
         self.choose(0);
         assert(self.pilots[0].h.level(0) == 18 && self.pilots[0].h.stat(0, 25, 10) == 45);
@@ -538,6 +572,13 @@ extend Sortie {
         }
         if (4..=6).contains(@self.t) {
             flight_inputs(self.t - 4);
+        }
+        if self.t == 8 {
+            combat_feedback();
+            spatial();
+        }
+        if self.t == 9 {
+            terrain_checks();
         }
         if self.t == 7 {
             rejoin_vote();

@@ -32,7 +32,10 @@ extend Sortie {
         self.zone(2, i, pos, 90 + h.stat(WIDE_DROP, 24, 4), time + h.stat(SMOLDER, 90, 15), 0);
     }
     query shared_well(a: Pos, b: Pos) -> bool {
-        self.zones.iter().any(|z| z.kind == 1 && z.pos.near(a, z.r) && z.pos.near(b, z.r))
+        self.zones.iter().any(|z| {
+            z.kind == 1 && z.pos.near(a, z.r) && z.pos.near(b, z.r)
+                && !screened(@self.peaks, z.pos, a, 0) && !screened(@self.peaks, z.pos, b, 0)
+        })
     }
     update shard(i: usize, pos: Pos, j: usize, time: i32) {
         if self.swarm.iter().filter(|s| s.i == i).count()
@@ -45,7 +48,7 @@ extend Sortie {
         let old = take(~self.swarm);
         let mut split = [0u64; 4];
         let counts: [usize; 4] = array_by(|i| old.iter().filter(|s| s.i == i).count());
-        for mut s in old {
+        for (k, mut s) in old.into_iter().enumerate() {
             let i = s.i;
             let h = self.pilots[i].h;
             let cap = 6 + h.stat(FULL_NEST, 4, 1).min(6) as usize;
@@ -79,7 +82,16 @@ extend Sortie {
             if let Some(e) = self.foes.get(s.j).filter(|e| e.hp > 0) {
                 let pos = e.pos;
                 let j = s.j;
-                if !s.pos.near(pos, 31) {
+                // Stagger attached Shards around the hull. Keep their actual
+                // interception and cutting-beam positions on the visible orbit.
+                if s.pos.near(pos, 31) {
+                    let perch = pos.go(self.t.wrapping_mul(750) + k as i32 * 25033, 26);
+                    let next = if s.pos.near(perch, 9) { perch } else { s.pos.go(s.pos.aim(perch), 9) };
+                    if next.inside() && !screened(@self.peaks, s.pos, next, 8) {
+                        s.pos = next;
+                    }
+                }
+                if !s.pos.near(pos, 31) || screened(@self.peaks, s.pos, pos, 0) {
                     s.pos = self.skirt(s.pos, s.pos.go(s.pos.aim(pos), 14), 8);
                 } else if s.bite == 0 {
                     let p = ~self.pilots[i];
@@ -103,6 +115,7 @@ extend Sortie {
                         } else {
                             12
                         };
+                    self.link(s.pos, pos, if s.ember { PAINT[2] } else { PAINT[8] });
                     self.damage(i, j, dmg, 0, false);
                     if h.has(FEEDING_PIT) {
                         for k in 0..self.foes.len() {
@@ -134,7 +147,9 @@ extend Sortie {
         self.fx.push(pos.glyph(24, 120, PAINT[3]));
         for k in 0..self.foes.len() {
             let q = self.foes[k].pos;
-            if q.near(pos, 120) || (h.has(IMPLOSION) && self.shared_well(pos, q)) {
+            if (q.near(pos, 120) || (h.has(IMPLOSION) && self.shared_well(pos, q)))
+                && !screened(@self.peaks, pos, q, 0)
+            {
                 self.damage(i, k, dmg, if fatal && j == k { 100 } else { 0 }, false);
                 let other = ~self.foes[k].marks[i];
                 if other.fuse > 0 && h.has(CHAIN_BLAST) {
@@ -220,7 +235,9 @@ extend Sortie {
                     let mut bonus = 0;
                     if pulse {
                         self.shots.retain(|s| {
-                            if bonus < 6 && s.pos.near(z.pos, z.r) {
+                            if bonus < 6 && s.pos.near(z.pos, z.r)
+                                && !screened(@self.peaks, z.pos, s.pos, 0)
+                            {
                                 bonus += 1;
                                 false
                             } else {
@@ -231,12 +248,14 @@ extend Sortie {
                     }
                     for j in 0..self.foes.len() {
                         let e = @self.foes[j];
-                        if e.hp <= 0 || !e.pos.near(z.pos, z.r) {
+                        if e.hp <= 0 || !e.pos.near(z.pos, z.r)
+                            || screened(@self.peaks, z.pos, e.pos, 0)
+                        {
                             continue;
                         }
                         let q = e.pos;
                         let pull = q.go(q.aim(z.pos), if h.has(HEAVY_CORE) { 6 } else { 3 });
-                        if e.kind >= ENGINEER && e.kind < GIANT && !self.blocked(pull, true) {
+                        if e.kind >= ENGINEER && e.kind < GIANT && !screened(@self.peaks, q, pull, e.r) {
                             self.foes[j].pos = pull;
                         }
                         if h.has(CRUSH) && z.age % 15 == 0 {
@@ -261,7 +280,9 @@ extend Sortie {
                     }
                     if z.age % 30 == 0 {
                         for j in 0..self.foes.len() {
-                            if self.foes[j].pos.near(z.pos, z.r) {
+                            if self.foes[j].pos.near(z.pos, z.r)
+                                && !screened(@self.peaks, z.pos, self.foes[j].pos, 0)
+                            {
                                 self.damage(i, j, 2000 * (1 + z.value), 0, false);
                                 if h.has(FIRESTORM) {
                                     self.burn(i, j, 2);
@@ -273,7 +294,7 @@ extend Sortie {
                 4 | 5 if z.time == 0 => {
                     for k in 0..self.pilots.len() {
                         let q = self.pilots[k].pos();
-                        if (z.kind == 4 && q.near(z.pos, z.r))
+                        if (z.kind == 4 && q.near(z.pos, z.r) && !screened(@self.peaks, z.pos, q, 0))
                             || (z.kind == 5 && (q.0 - z.pos.0).abs() < z.r)
                         {
                             self.hurt(k, 1600, z.kind);
@@ -328,6 +349,8 @@ extend Sortie {
             }
             let mut burst = pos.glyph(33, e.r, 0xff9653);
             burst.aux = e.kind;
+            burst.angle = e.pose().0;
+            burst.id = j as i32;
             self.fx.push(burst);
             let p = ~self.pilots[i];
             let h = p.h;

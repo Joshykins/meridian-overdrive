@@ -2,7 +2,102 @@
 // levels here or audition the individual voices in the live sound studio.
 (
     sounds: {
-        // Short envelopes keep the Shrike's fifteen pulses per second distinct.
+        "od_hull_hit": (
+            length: 0.65, volume: 0.88, room: 0.15,
+            layers: [
+                Burst(low: 320, high: 5700, attack: 0.0003, decay: 0.023, gain: 7),
+                Fm(from: 388, to: 74, glide: 0.085, ratio: 2.74, index: 7, fade: 0.056, attack: 0.001, decay: 0.094, gain: 0.92),
+                Tone(from: 150, to: 43, glide: 0.09, attack: 0.003, decay: 0.14, gain: 1.17),
+                Patter(at: 0.029, rate: 108, low: 700, high: 4500, q: 4, ring: 0.013, attack: 0.001, decay: 0.12, gain: 1.55, width: 0.76),
+            ],
+        ),
+        "od_warning": (
+            length: 0.64, volume: 0.72, room: 0.03,
+            layers: [
+                Tone(from: 575, to: 496, glide: 0.085, attack: 0.005, decay: 0.074, gain: 0.72),
+                Tone(at: 0.18, from: 575, to: 496, glide: 0.085, attack: 0.005, decay: 0.074, gain: 0.72),
+                Tone(at: 0.19, from: 140, to: 68, glide: 0.09, attack: 0.003, decay: 0.12, gain: 0.88),
+            ],
+        ),
+        // Shrike. A crisp breech and magnetic drop, with a second barrel
+        // transient and a resolving fifth on the timed discharge.
+        "od_rail": (
+            length: 0.49, volume: 0.36, room: 0.15,
+            layers: [
+                Burst(low: 800, high: 5900, attack: 0.0003, decay: 0.014, gain: 6.2),
+                Fm(from: 570, to: 87, glide: 0.063, ratio: 2.3, index: 4.7, fade: 0.027, attack: 0.001, decay: 0.056, gain: 0.82),
+                Tone(from: 172, to: 56, glide: 0.077, attack: 0.001, decay: 0.08, gain: 0.86),
+                Sweep(at: 0.016, from: 4100, to: 320, glide: 0.18, q: 2.8, attack: 0.003, decay: 0.067, gain: 2.5),
+                Burst(at: 0.102, low: 450, high: 2200, attack: 0.001, decay: 0.018, gain: 1.35),
+            ],
+        ),
+        "od_perfect": (
+            length: 0.98, volume: 0.36, room: 0.26,
+            layers: [
+                Burst(low: 910, high: 6000, attack: 0.0003, decay: 0.021, gain: 6.8),
+                Fm(from: 570, to: 67, glide: 0.08, ratio: 2.3, index: 4.7, fade: 0.028, attack: 0.001, decay: 0.08, gain: 0.85),
+                Tone(from: 175, to: 46, glide: 0.12, attack: 0.001, decay: 0.16, gain: 1.05),
+                Sweep(at: 0.016, from: 4900, to: 210, glide: 0.22, q: 3.4, attack: 0.003, decay: 0.09, gain: 3.2),
+                Burst(at: 0.037, low: 200, high: 1750, attack: 0.0004, decay: 0.055, gain: 5.1),
+                Stack(at: 0.049, from: 330, to: 495, glide: 0.076, attack: 0.007, decay: 0.14, gain: 0.31, detune: 1.005, width: 0.76, partials: [(1, 1), (2, 0.48), (3, 0.2)]),
+                Roll(at: 0.073, from: 1800, to: 160, glide: 0.4, attack: 0.005, decay: 0.18, gain: 0.68, swell: 15, depth: 0.62, seed: 1281),
+            ],
+        ),
+        "od_lock": (
+            length: 0.25, volume: 0.75, room: 0.08,
+            layers: [
+                Tone(from: 660, to: 660, glide: 0., attack: 0.002, decay: 0.047, gain: 0.55),
+                Tone(at: 0.033, from: 990, to: 990, glide: 0., attack: 0.002, decay: 0.044, gain: 0.48),
+                Burst(low: 1300, high: 4900, attack: 0.0004, decay: 0.01, gain: 1.7),
+            ],
+        ),
+        "od_salvo": (
+            length: 0.87, volume: 0.34, room: 0.22,
+            layers: [
+                Burst(low: 80, high: 1450, attack: 0.001, decay: 0.064, gain: 8),
+                Tone(from: 190, to: 52, glide: 0.088, attack: 0.002, decay: 0.115, gain: 0.95),
+                Sweep(from: 5900, to: 410, glide: 0.21, q: 1.1, attack: 0.001, decay: 0.08, gain: 4.3, pan: -0.48),
+                Sweep(at: 0.028, from: 5400, to: 470, glide: 0.23, q: 1.1, attack: 0.001, decay: 0.08, gain: 4.3, pan: 0.48),
+                Patter(at: 0.033, rate: 138, low: 1100, high: 5100, q: 5, ring: 0.014, attack: 0.003, decay: 0.132, gain: 2.2, width: 0.92),
+            ],
+        ),
+        "od_quake": (
+            length: 1.32, volume: 0.34, room: 0.32,
+            layers: [
+                Tone(from: 226, to: 38, glide: 0.124, attack: 0.002, decay: 0.225, gain: 1.18),
+                Burst(low: 120, high: 2120, attack: 0.0005, decay: 0.091, gain: 8.7),
+                Roll(at: 0.031, from: 1600, to: 115, glide: 0.55, attack: 0.01, decay: 0.26, gain: 1.55, swell: 9, depth: 0.76, seed: 534),
+                Fm(at: 0.093, from: 348, to: 56, glide: 0.23, ratio: 0.53, index: 2.3, fade: 0.12, attack: 0.006, decay: 0.19, gain: 0.55),
+            ],
+        ),
+        "od_carillon": (
+            length: 1.11, volume: 0.38, room: 0.23,
+            layers: [
+                Burst(low: 195, high: 2600, attack: 0.0003, decay: 0.039, gain: 6.8),
+                Sweep(from: 325, to: 4200, glide: 0.34, q: 1.2, attack: 0.012, decay: 0.19, gain: 3.1),
+                Tone(from: 195, to: 49, glide: 0.12, attack: 0.005, decay: 0.12, gain: 0.97),
+                Fm(from: 329, to: 329, glide: 0., ratio: 2.03, index: 2, fade: 0.06, attack: 0.002, decay: 0.11, gain: 0.34, pan: -0.45),
+                Fm(at: 0.032, from: 494, to: 494, glide: 0., ratio: 2.03, index: 2, fade: 0.06, attack: 0.002, decay: 0.11, gain: 0.34, pan: 0.45),
+                Fm(at: 0.064, from: 659, to: 659, glide: 0., ratio: 2.03, index: 2, fade: 0.06, attack: 0.002, decay: 0.17, gain: 0.31),
+            ],
+        ),
+        "od_ignite": (
+            length: 0.63, volume: 0.64, room: 0.11,
+            layers: [
+                Sweep(from: 560, to: 2700, glide: 0.068, q: 0.72, attack: 0.009, decay: 0.084, gain: 3.7),
+                Roll(from: 1850, to: 160, glide: 0.26, attack: 0.003, decay: 0.133, gain: 1.24, swell: 23, depth: 0.57, seed: 777),
+                Patter(rate: 140, low: 1350, high: 5300, q: 3, ring: 0.003, attack: 0.002, decay: 0.118, gain: 1.32, width: 0.68),
+            ],
+        ),
+        "od_swarm": (
+            length: 0.41, volume: 0.66, room: 0.13,
+            layers: [
+                Fm(from: 850, to: 275, glide: 0.068, ratio: 3.42, index: 5.5, fade: 0.026, attack: 0.001, decay: 0.034, gain: 0.65, pan: -0.25),
+                Fm(at: 0.044, from: 1110, to: 380, glide: 0.073, ratio: 3.42, index: 5.5, fade: 0.026, attack: 0.001, decay: 0.034, gain: 0.51, pan: 0.25),
+                Patter(rate: 85, low: 530, high: 3100, q: 6, ring: 0.008, attack: 0.001, decay: 0.081, gain: 1.8, width: 0.78),
+            ],
+        ),
+        // Short envelopes leave space for the next repeater round.
         "od_arc": (
             length: 0.19, volume: 0.40, room: 0.08,
             layers: [
