@@ -82,13 +82,14 @@ extend Deck {
         ui.label_right(r.x + w, y, pen::VALUE, NAMES[h.craft as usize]);
         let dash = 54 * (100 - h.stat(LIGHT_FRAME, 15, 3)) / 100;
         let recharge = 100 + h.stat(DEEP_CELL, 12, 4);
+        let cycle = h.special_windup() + h.volley_ticks() + (h.recovery() + recharge - 1) / recharge;
         let stats = [
             ("Hull", format("{:.1} / {:.1}", h.hp as f32 * 0.01, h.max as f32 * 0.01)),
             ("Base damage", format("{}%", 100 + 2 * h.rank[0])),
             ("Damage resistance", format("{}%", h.stat(HULL_PLATING, 12, 3))),
             ("Flight speed", format("{:.1} / s", 300. + 3. * h.stat(TAILWIND, 15, 3) as f32)),
             ("Dash recovery", format("{:.2} s", dash as f32 / RATE as f32)),
-            ("Special recovery", format("{:.2} s", 1100. / recharge as f32)),
+            ("Special cycle", format("{:.2} s", cycle as f32 / RATE as f32)),
             ("Clear repair", format("{:.1}%", h.rank[3] as f32 * 0.5)),
             ("Rerolls left", format("{}", h.rerolls)),
             ("Salvage earned", format("+{}", h.earned)),

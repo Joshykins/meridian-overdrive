@@ -10,9 +10,11 @@ Select a fighter in the hangar. Try any of the three in **Practice**. Choose **U
 | --- | --- | --- |
 | Shrike | Tap for a piercing rail shot. Hold to charge and release in the gold window. | Fire a wide fan of nine flechettes. |
 | Reprisal | Alternate short-range Casimir repeaters. The heavier fifth round pierces. | Knock nearby aircraft away with a radial blast. |
-| Pilum | Send a fixed-width plasma crescent through each foe once. | Launch eight autonomous seekers. |
+| Pilum | Send a fixed-width plasma crescent through each foe once. | Launch eight autonomous seekers in four pairs. |
 
-Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Press **Q** to interrupt an attack or charge and fire the special immediately. Watch the Shrike’s muzzle. The rail flickers gold for six ticks at full power, then falls out of the ideal window. Each fighter has its own engine and weapon colors. Sponsor cores tint the weapons they modify.
+Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Tap **Q** to interrupt an attack or charge and wind up a special. Keep aiming as you fly or dash. Hold **Q** to repeat, or tap in the last four ticks of recovery to queue another special. Your primary can fire again as soon as recovery ends. Watch the Shrike’s muzzle. The rail flickers gold for six ticks at full power, then falls out of the ideal window. Each fighter has its own engine and weapon colors. Sponsor cores tint the weapons they modify.
+
+At 30 ticks per second, Shrike winds up for 8 ticks and recovers for 12. Reprisal takes 11 and 15. Pilum winds up for 6, fires a pair every 2 ticks, then recovers for 14 after the last pair. Recovery bonuses only shorten the final phase.
 
 Set **Pressure** in the hangar from 0 to 5. Each step increases enemy hull by 20%, attack pace by 12% and incoming damage by 10% of the baseline. Higher levels also add attackers and denser volleys. The host sets Pressure for the squad. **Esc** opens the flight menu and settings. On clients with the Canvas profiler, **F1** shows performance tools. Solo pauses while you inspect your build or use the menu. Online combat continues.
 

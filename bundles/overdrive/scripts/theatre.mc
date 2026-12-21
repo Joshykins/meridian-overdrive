@@ -207,6 +207,9 @@ record PilotLog {
     max: i32,
     craft: i32,
     dash: i32,
+    // Q has one active phase at a time. Recovery uses hundredths of a tick.
+    windup: i32,
+    volley: i32,
     special: i32,
     charge: i32,
     vent: i32,
@@ -232,6 +235,19 @@ record PilotLog {
     cards: [[u8; 15]; 12],
 }
 extend PilotLog {
+    query special_windup() -> i32 {
+        [8, 11, 6][self.craft as usize]
+    }
+    query volley_ticks() -> i32 {
+        // Pilum fires one pair every two ticks, starting on release.
+        if self.craft != 2 { 0 } else if self.fitted(2) { 10 } else { 6 }
+    }
+    query recovery() -> i32 {
+        [12, 15, 14][self.craft as usize] * 100
+    }
+    query special_ready() -> bool {
+        self.windup == 0 && self.volley == 0 && self.special == 0
+    }
     query sweet_spot() -> i32 {
         if self.fitted(1) { 13 } else { 20 }
     }

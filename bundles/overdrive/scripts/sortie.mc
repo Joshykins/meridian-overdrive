@@ -89,7 +89,11 @@ struct Pilot [default] {
     repeat: i32,
     marked: i32,
     drone_guard: i32,
-    first: bool,
+    cast_held: bool,
+    cast_queued: bool,
+    assigned: u64,
+    salvo: u32,
+    pending_hits: u32,
 }
 extend Pilot {
     query pos() -> Pos {

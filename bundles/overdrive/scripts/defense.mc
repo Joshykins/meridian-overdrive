@@ -5,7 +5,7 @@ extend Sortie {
         self.fx.push(p.pos().glyph(24, 32, 0x93ffdd));
         let factor = if h.has(PACESETTER) && p.speed() { 2 } else { 1 };
         p.h.dash = (h.dash - factor * h.stat(CLOSE_PASS, 8, 2)).max(0);
-        p.h.special = (h.special - h.stat(QUICK_DRAW, 900, 150)).max(0);
+        p.h.special = (h.special - h.stat(QUICK_DRAW, 300, 50)).max(0);
         if p.safe == 0 && (h.has(SAFE_LANE) || h.has(BREAKAWAY)) {
             if h.has(SAFE_LANE) {
                 p.h.guard = p.h.guard.max(12);
@@ -134,6 +134,9 @@ extend Sortie {
             p.used = true;
             p.h.hp = p.h.max * (25 + 5 * h.rank[2]) / 100;
             p.h.guard = 75;
+        }
+        if p.h.hp == 0 {
+            p.reset_weapons();
         }
         if h.has(BACKLASH) {
             self.launch(i, RETALIATE, pos, 0, 0, 18, 140, h.stat(BACKLASH, 60, 20), 60, false);

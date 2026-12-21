@@ -111,7 +111,7 @@ extend Deck {
             if h.charge < 20 {
                 keys |= SHOOT;
             }
-            if h.special == 0 && h.charge == 0 {
+            if h.special_ready() && h.charge == 0 && t % 90 < 30 {
                 keys |= CAST;
             }
             aim.0 = if danger == 0 { h.x.clamp(675, 925) } else { h.x.clamp(528, 1072) };
@@ -137,7 +137,7 @@ extend Deck {
             if !is_rail || h.charge < 20 {
                 keys |= SHOOT;
             }
-            if t % 121 == 0 || (h.craft == 2 && t == 1) {
+            if t % 121 == 0 || (h.craft != 0 && t < 55) {
                 keys |= CAST;
             }
             if is_rail && aim.0 - h.x > 535 {

@@ -754,15 +754,24 @@ extend Deck {
             );
         }
         let bar = Rect::new(cx - center * 0.5, y + 15., center, 55.);
-        for (j, (key, name, t, total)) in
-            [("SPACE", "Dash", h.dash, 54), ("Q", "Special", h.special / 100, 330)]
-                .into_iter()
-                .enumerate()
-        {
+        let phase = if h.windup > 0 { "Wind-up" } else if h.volley > 0 { "Volley" }
+            else if h.special > 0 { "Recover" } else { "Ready" };
+        let cycle = (h.special_windup() + h.volley_ticks()) * 100 + h.recovery();
+        let left = if h.windup > 0 {
+            (h.windup + h.volley_ticks()) * 100 + h.recovery()
+        } else if h.volley > 0 {
+            h.volley * 100 + h.recovery()
+        } else {
+            h.special
+        };
+        let dash = if h.dash == 0 { "Ready".to_owned() } else { format("{:.1}s", h.dash as f32 / 30.) };
+        for (j, (key, name, t, total, value)) in [
+            ("SPACE", "Dash", h.dash, 54, dash),
+            ("Q", "Special", left, cycle, phase.to_owned()),
+        ].into_iter().enumerate() {
             let r = bar.grid(2, 1, j, 9.);
             let tint = if t == 0 { BLUE } else { GOLD };
             ui.fill_cut(r, 9., rgb(DARK, 0.96));
-            let value = if t == 0 { "Ready".to_owned() } else { format("{:.1}s", t as f32 / 30.) };
             ui.label_fit(
                 r.x + r.w * 0.5,
                 r.y + 22.,
