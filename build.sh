@@ -28,3 +28,8 @@ if [[ ${1:-} != --cloudbreak ]]; then
     cp template.ron "$dest/"
 fi
 build cloudbreak "$out/cloudbreak.mcbndl" --playable "$root/maps/skyline.mcmap"
+# Only an explicit refresh updates the downloads tracked with the sources.
+if [[ ${1:-} == --refresh-playable ]]; then
+    cp "$out/overdrive.mcbndl" "$out/cloudbreak.mcbndl" playable/
+    cp "$dest/bundle.mcbndl" playable/overdrive-module.mcbndl
+fi

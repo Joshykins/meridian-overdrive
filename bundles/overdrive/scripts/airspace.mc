@@ -352,12 +352,14 @@ extend Deck {
                 let gate = n < 3;
                 let j = n % 3;
                 let q = at(Vec2::new(GATE_X[j] as f32, if gate { GATE_Y } else { PAD_Y } as f32));
-                if self.pad_heights.len() == edits.len() {
-                    self.pad_heights.push(call::<f32>(Request::Ground(q)).max(water + 1.));
+                // Stations sit on the existing landscape or float over water.
+                // Never add a plateau, even for a locked gate or empty slot.
+                if self.station_heights.len() == n {
+                    self.station_heights.push(call::<f32>(Request::Ground(q)).max(water + 1.));
                 }
-                let z = self.pad_heights[edits.len()];
-                let half = Vec2::splat(unit * 79.);
-                edits.push(canvas::Plateau { min: q - half, max: q + half, height: z });
+                let z = self.station_heights[n];
+                let reveal = self.arrival();
+                if reveal == 0. { continue; }
                 let open = self.map.phase == EXITS || (self.map.phase == STORE && h.shopping());
                 let key = if gate {
                     ["aster_t1_transit_gate", "edict_t1_transit_gate", "regency_t1_transit_gate"][j]
@@ -377,16 +379,18 @@ extend Deck {
                 };
                 if let Some(bp) = book.unit_by_key(key) {
                     let angle = if gate { -angles::FRAC_PI_2 } else { -0.67 };
-                    let pos = q.extend(z).to_array();
+                    let pickup = !gate && !h.shopping();
+                    let height = if pickup { z + 7. * unit } else { z };
+                    let pos = q.extend(height).to_array();
                     let radius = if gate { 86. } else { 62. };
                     frame.units.push(UnitInstance {
                         unit_id: 0x0c000000 + n as u32,
                         blueprint: bp.id.0 as u32,
                         owner_flags: if gate && !open { 7 } else { [5, 2, 10][j] },
                         pos, prev_pos: pos, heading: angle, prev_heading: angle,
-                        radius: bp.radius.to_f32(), health: 1., build: 1.,
+                        radius: bp.radius.to_f32(), health: 1., build: reveal,
                         ..Default::default()
-                    }.with_scale(radius * unit / bp.radius.to_f32().max(0.1)));
+                    }.with_scale(radius * unit * reveal / bp.radius.to_f32().max(0.1)));
                 }
             }
         }
