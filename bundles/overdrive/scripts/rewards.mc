@@ -1,6 +1,5 @@
 // Menu numbers are one plus the advertised reward. All mutations happen on
 // the simulation edge, never on hover, opening a shop or approaching an exit.
-const BOSS_ROOMS: [i32; 4] = [7, 14, 22, 29];
 const MARKET: i32 = 17;
 const KIT: i32 = 10;
 const MODS: i32 = 11;
@@ -11,6 +10,7 @@ extend Pilot {
     update offer(kind: i32) {
         let h = ~self.h;
         let previous = h.offers;
+        h.inspecting = 0;
         h.menu = kind + 1;
         h.offers = [-1; 3];
         if kind == MODS {
@@ -105,17 +105,33 @@ extend Sortie {
             p.offer(kind);
             return;
         }
-        if p.input.value & USE == 0 {
-            return;
-        }
-        let Some(j) = p.h.station() else { return; };
+        // A kit is fitted from the cockpit even when the ship is between
+        // pads. A stale choice can never purchase an item or take a boon.
+        let j = if kind == KIT {
+            let choice = p.input.value >> 10;
+            if !(1..=3).contains(@choice) { return; }
+            (choice - 1) as usize
+        } else {
+            let near = p.h.station();
+            if kind == MARKET && near.map(|j| j as i32 + 1) != Some(p.h.inspecting) {
+                p.h.inspecting = 0;
+            }
+            if p.input.value & USE == 0 { return; }
+            let Some(j) = near else { return; };
+            j
+        };
         if kind == MARKET {
             let bit = 2 << j;
+            if p.h.inspecting == 0 {
+                p.h.inspecting = j as i32 + 1;
+                return;
+            }
             if p.h.shop & bit != 0 || p.h.credits < PRICES[j] {
                 return;
             }
             p.h.credits -= PRICES[j];
             p.h.shop |= bit;
+            p.h.inspecting = 0;
             p.reward([13, KIT, WILD][j]);
             if p.h.menu == 0 {
                 p.offer(MARKET);
@@ -142,30 +158,30 @@ extend Sortie {
     }
     update routes() {
         let next = self.b.room + 1;
-        let boss = BOSS_ROOMS.contains(@next);
+        if next >= 30 { return; }
+        self.b.branches[next as usize] = if self.b.flagship() { 2 } else { 7 };
+        if self.b.flagship() {
+            self.b.routes = [9; 3];
+            // Only the centre gate exists. Crownfall pays out on victory.
+            self.b.gates = [if next == 29 { 14 } else { 19 }; 3];
+            return;
+        }
         let sponsor = roll(~self.seed, 9);
         self.b.gates = [
             sponsor,
             GATE_TABLE[roll(~self.seed, GATE_TABLE.len() as i32) as usize],
             (sponsor + 1 + roll(~self.seed, 8)) % 9,
         ];
-        if next == 29 {
-            self.b.gates = [14, 14, 14];
-        }
-        if next == 14 {
-            self.b.gates[1] = PROMOTE;
-        }
-        if next == 22 {
-            self.b.gates[2] = PROMOTE;
-        }
-        if [5, 12, 20, 27].contains(@next) {
+        if next % 6 == 3 {
             self.b.gates[1] = MARKET;
+        } else if next % 6 == 4 && next > 6 {
+            self.b.gates[1] = PROMOTE;
         }
         if next == 1 {
             self.b.gates[1] = MODS;
         }
         // Leave one gate open to chase a pilot's existing technology.
-        if !boss && next % 2 == 0 {
+        if next % 2 == 0 {
             let hunter = roll(~self.seed, self.pilots.len() as i32) as usize;
             if let Some(c) =
                 (0..135).find(|@c| self.pilots[hunter].h.has(c) && c / 15 != sponsor as usize)
@@ -173,14 +189,22 @@ extend Sortie {
                 self.b.gates[2] = (c / 15) as i32;
             }
         }
-        for j in 0..3 {
-            self.b.routes[j] = if boss {
-                9
-            } else if self.b.gates[j] == MARKET {
-                8
-            } else {
-                roll(~self.seed, 8)
-            };
+        // Always offer three different objectives. Naval operations stay
+        // available across the Strait and on the approach to every flagship.
+        let mut featured = if next / 6 == 3 || next % 6 == 4 {
+            3
+        } else if next / 6 == 4 {
+            if next % 2 == 0 { 0 } else { 6 }
+        } else {
+            roll(~self.seed, 8)
+        };
+        self.b.routes[0] = featured;
+        for j in 1..3 {
+            featured = roll(~self.seed, 8);
+            while self.b.routes[..j].contains(@featured) {
+                featured = (featured + 1) % 8;
+            }
+            self.b.routes[j] = if self.b.gates[j] == MARKET { 8 } else { featured };
         }
     }
     update clear() {
@@ -224,7 +248,6 @@ extend Sortie {
                 p.reward(self.b.reward);
             }
         }
-        self.routes();
     }
     update collect_reward() {
         let mut ready = true;
@@ -272,7 +295,9 @@ extend Sortie {
                 p.h.selection = 0;
                 continue;
             }
-            let gate = (0..3).find(|@g| p.pos().near(Pos(GATE_X[g], GATE_Y), GATE_RANGE));
+            let gate = (0..3).find(|@g| {
+                self.b.gate(g) && p.pos().near(Pos(GATE_X[g], GATE_Y), self.b.gate_radius())
+            });
             if gate.map(|g| g as i32 + 1) != Some(p.h.selection) {
                 p.h.selection = 0;
             }
@@ -289,14 +314,18 @@ extend Sortie {
             ready = p.h.selection;
         }
         if ready != 0 {
-            let j = (ready - 1) as usize;
+            self.b.destination = ready;
+            self.b.depart = DEPARTURE;
+        }
+    }
+    update transit_step() {
+        dec(~self.b.depart);
+        if self.b.depart == 0 {
+            let j = (self.b.destination - 1) as usize;
             self.b.room += 1;
+            self.b.trail[self.b.room as usize] = self.b.destination as u8;
+            self.b.destination = 0;
             self.enter(self.b.routes[j], self.b.gates[j]);
-            if self.b.room == 29 {
-                for p in ~self.pilots {
-                    p.h.x += GATE_X[j] - 800;
-                }
-            }
         }
     }
 }

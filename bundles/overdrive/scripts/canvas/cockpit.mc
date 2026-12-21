@@ -6,6 +6,7 @@ include radios;
 include livery;
 include insignia;
 include panels;
+include flight_log;
 include upgrades;
 include district;
 include perimeter;
@@ -23,6 +24,13 @@ const WHITE: u32 = 0xe9f5ff;
 const DARK: u32 = 0x071420;
 struct Deck [default] {
     seed: u32,
+    pressure: i32,
+    peaks_available: bool,
+    air_trails: List<(i32, Vec2)>,
+    seen: List<(i32, i32)>,
+    flashes: List<Glyph>,
+    overview: bool,
+    benefit_page: usize,
     flight: i64,
     paid: i32,
     career: Career,
@@ -99,7 +107,7 @@ extend Deck {
             d.practice = true;
             d.room = match d.stage.as_str() {
                 "mesa" => 8,
-                "boss" => 7,
+                "boss" => 5,
                 _ => 0,
             };
             if d.stage == "boss" {
@@ -138,6 +146,9 @@ extend Deck {
     update apply(r: Records) -> Result<(), String> {
         let room = self.map.room;
         let phase = self.map.phase;
+        if self.tick == 0 {
+            self.peaks_available = r.vars.get("canvas.peaks").copied() == Some(1);
+        }
         self.map = r.read(MAP).ok_or("Missing operation")?;
         if self.tick == 0 || room != self.map.room {
             self.recovery_tick = 0;
@@ -146,6 +157,9 @@ extend Deck {
             self.civic_meshes.clear();
             self.drawn_tick = 0;
             self.losses.clear();
+            self.air_trails.clear();
+            self.seen.clear();
+            self.flashes.clear();
         }
         if phase == FLIGHT && self.map.phase == RECOVERY {
             self.recovery_tick = self.tick + 1;
@@ -156,6 +170,7 @@ extend Deck {
             return Err("Invalid roster".into());
         }
         self.tick = self.tick.wrapping_add(1);
+        self.collect_flashes();
         // Several simulation steps may precede a draw. Record every
         // loss once, even the last kill before the reward phase.
         for v in @self.objects {
@@ -169,10 +184,12 @@ extend Deck {
         let mut values = OptionValues::default();
         for (k, v) in [
             ("seed", seed as i64),
+            ("canvas.peaks", 1),
             ("mission", self.mission as i64),
             ("room", self.room as i64),
             ("threat", self.threat as i64),
             ("pace", self.pace as i64),
+            ("pressure", self.pressure as i64),
             ("preview", preview as i64),
         ] {
             values.0.insert(k.into(), v);
@@ -195,6 +212,8 @@ extend Deck {
         self.alarm = 0;
         self.opened = 0;
         self.tree = 0;
+        self.overview = true;
+        self.benefit_page = 0;
         self.detail = 0;
         self.flight = seed as i64 + 1;
         self.apply(canvas::start(ModeInput { map: "sortie".into(), players: seats.len() as u8, values }))
@@ -290,7 +309,8 @@ extend Deck {
             self.waiting = true;
         }
         let inspect = ui.input.held.contains(@Key::Tab);
-        let compare = self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC);
+        let compare = self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC)
+            && !self.pilots[self.local].calibrating();
         if ui.input.key(Key::Escape) {
             if self.settings {
                 self.settings = false;
@@ -383,14 +403,9 @@ extend Deck {
             self.profile(0, h.earned)?;
         }
         self.camera(ui.size);
-        if !inspect && !compare {
+        if !inspect && !compare && !h.calibrating() {
             self.hud(ui);
             self.warning(ui);
-            if self.jump != 0
-                && self.tick.wrapping_sub(self.jump) < (protocol::WARP_END - protocol::WARP_OUT) as u32
-            {
-                self.transit(ui);
-            }
         }
         if self.music_off {
             ui.audio.music("", false);
@@ -412,13 +427,15 @@ extend Deck {
             self.generator(ui)?;
         } else if inspect {
             self.inspect(ui);
-        } else if compare && h.menu != 0 {
+        } else if h.calibrating() || (compare && h.menu != 0) {
             self.menu(ui, h);
         } else {
             self.close_panel(ui);
             if h.menu != 0 && h.installing == 0 && self.arrival() >= 1. {
                 if let Some(j) = h.station() {
-                    self.offer_preview(ui, h, j);
+                    if !h.shopping() || h.inspecting == j as i32 + 1 {
+                        self.offer_preview(ui, h, j);
+                    }
                 }
             }
         }

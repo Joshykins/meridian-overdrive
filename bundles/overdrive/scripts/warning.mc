@@ -31,7 +31,17 @@ extend Deck {
             // The purchase can already have changed the menu. Use the
             // offer from before the step at the actual collection position.
             let here = PilotLog { x: h.x, y: h.y, ..prev };
-            if let Some(j) = here.station() {
+            let mut location = (h.x, h.y);
+            if prev.calibrating() {
+                for c in prev.offers {
+                    if c >= 0 && h.level(c as usize) != prev.level(c as usize) {
+                        self.installed = c;
+                        kind = CARDS[c as usize].owners[0];
+                        break;
+                    }
+                }
+            } else if let Some(j) = here.station() {
+                location = (GATE_X[j], PAD_Y);
                 if prev.shopping() {
                     kind = [13, 10, 18][j];
                 } else if prev.menu == 12 {
@@ -42,6 +52,10 @@ extend Deck {
                 }
             }
             self.install_kind = kind;
+            self.flashes.push(Glyph {
+                kind: 65, x: location.0, y: location.1, tint: reward_color(kind), id: self.tick as i32,
+                ..Default::default()
+            });
             let cue = match kind {
                 0..=8 => ACCENTS[kind],
                 9 | 14 => "od_spawn_salvage",
@@ -103,11 +117,20 @@ extend Deck {
     }
 }
 fn civilian_fx(ui: ~Ui, v: Glyph, q: Vec2, r: f32) {
-    if v.kind == 44 {
-        ring(ui, q, r, v.tint, 0.9);
-    } else if v.kind == 32 && v.r > 0 && (v.angle < 3 || q.distance(ui.cursor) < r) {
-        for j in 0..3 {
-            let p = q + Vec2::new((j - 1) as f32 * 8., -r - 6.);
+    if v.kind != 32 { return; }
+    let hover = q.distance(ui.cursor) < r;
+    if matches(v.aux, 1 | 8) {
+        restriction(ui, q, r, hover);
+        if hover {
+            let p = q + Vec2::Y * (r + 18.);
+            let x = p.x.clamp(148., ui.size.x - 148.);
+            ui.fill_cut(Rect::new(x - 147., p.y - 14., 294., 28.), 6., rgb(DARK, 0.97));
+            ui.label_centred(x, p.y, pen::CAPTION.tone(GOLD), "Tower    /    Blocks flight and fire");
+        }
+    }
+    if v.angle < v.turret || hover {
+        for j in 0..v.turret {
+            let p = q + Vec2::new((2 * j + 1 - v.turret) as f32 * 4., -r - 6.);
             ui.diamond(p, 4., rgb(DARK, 0.95));
             ui.diamond(p, 3., rgb(if j < v.angle { GOLD } else { 0x593831 }, 1.));
         }

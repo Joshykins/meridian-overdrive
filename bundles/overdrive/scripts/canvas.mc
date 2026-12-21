@@ -71,8 +71,8 @@ fn music(audio: @Audio, route: u8, boss: bool, duck: bool) {
         } else {
             [
                 "overdrive_twin_shoals",
-                "overdrive_frostline",
                 "overdrive_amber_veld",
+                "overdrive_frostline",
                 "overdrive_erebus_strait",
                 "overdrive_cinder_cauldron",
                 "overdrive_maple_sound",

@@ -1,0 +1,16 @@
+// Neck pickup. Slide between overlapping notes, then open into vibrato.
+Synth((
+    oscs: [
+        (wave: Fm, gain: 0.73, ratio: 2.01, shape: 0.18, retrigger: true),
+        (wave: Fm, gain: 0.26, octave: 1, ratio: 3.012, shape: 0.24, fine: 2.5),
+        (wave: Noise, gain: 0.012),
+    ],
+    filter: (cutoff: 1220.0, keytrack: 0.21, velocity: 0.62, env: 1.67, resonance: 0.13),
+    amp: (a: 0.0024, d: 0.88, s: 0.42, r: 0.101),
+    mod_env: (a: 0.0015, d: 0.17, s: 0.084, r: 0.14),
+    lfos: [
+        (to: Pitch, rate: 5.59, amount: 0.234, delay: 0.61),
+        (to: Cutoff, rate: 1.17, amount: 0.28, delay: 0.21),
+    ],
+    velocity: 0.82, mono: true, glide: 0.046,
+))

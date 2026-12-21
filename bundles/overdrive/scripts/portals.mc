@@ -1,4 +1,3 @@
-import root::{paint,protocol};
 fn reward_color(k: usize) -> u32 {
     if k < 9 {
         PAINT[k]
@@ -152,10 +151,9 @@ extend Deck {
             } else {
                 reward_seal(ui, q - Vec2::Y * 56., 20., s, c);
             }
-            for j in 0..14 {
-                let dir = Vec2::from_angle(j as f32 * 2.4 + t * 1.2);
-                let a = q + dir * r * (1. - f);
-                ui.stroke(a, a + dir * (5. + f * 25.), 2., rgb(c, 1. - f));
+            if k < 0 && matches(s, 9 | 14) {
+                let note = if s == 9 { "+80 Credits" } else { "+25 Salvage" };
+                ui.label_centred(q.x, q.y + 46., pen::ITEM.tone(c), note);
             }
             return;
         }
@@ -202,8 +200,13 @@ extend Deck {
             if hot { ui.brackets(a, 9., rgb(c, 1.)); }
             ui.label_fit(q.x, a.y + 15., w - 12., pen::ITEM.tone(c), @title);
             if h.shopping() && !sold {
-                wallet(ui, Rect::new(a.x + 5., a.y + 26., w - 10., 24.), 9,
-                    @format("{} Credits", PRICES[j]));
+                if hot {
+                    ui.label_fit(q.x, a.y + 37., w - 10., pen::CAPTION_TEXT,
+                        if h.inspecting == 0 { "E   /   Inspect" } else { "E   /   Buy" });
+                } else {
+                    wallet(ui, Rect::new(a.x + 5., a.y + 26., w - 10., 24.), 9,
+                        @format("{} Credits", PRICES[j]));
+                }
             } else {
                 let info = if sold { "Sold" } else if hot { "E   /   Collect" } else { REWARDS[k] };
                 ui.label_fit(q.x, a.y + 37., w - 10., pen::CAPTION_TEXT, info);
@@ -216,7 +219,7 @@ extend Deck {
         let mut line = if h.menu == 0 {
             "Fly to the reward   ·   E to collect".to_owned()
         } else if h.shopping() {
-            "E   Buy     C   Compare     Fly to a gate to leave".to_owned()
+            "E   Inspect or buy     C   Compare     Fly to a gate to leave".to_owned()
         } else {
             "E   Install     C   Compare     Tab   Flight log".to_owned()
         };
@@ -234,11 +237,12 @@ extend Deck {
         let party = self.pilots.iter().filter(|p| p.offline == 0).count();
         let t = if self.reduced_motion { 0. } else { ui.time };
         for j in 0..3 {
+            if !b.gate(j) { continue; }
             let q = self.point(GATE_X[j], GATE_Y, ui.size);
             let k = b.gates[j] as usize;
             let c = reward_color(k);
-            let enter = (GATE_X[j] - h.x).pow(2) + (GATE_Y - h.y).pow(2) <= GATE_RANGE.pow(2);
-            let r = GATE_RANGE as f32 * z;
+            let enter = (GATE_X[j] - h.x).pow(2) + (GATE_Y - h.y).pow(2) <= b.gate_radius().pow(2);
+            let r = b.gate_radius() as f32 * z;
             pad(ui, q, r, c, enter, t);
             if !self.reduced_motion && self.opened != 0 && self.tick - self.opened < 25 {
                 let f = (self.tick - self.opened) as f32 / 25.;
@@ -259,8 +263,8 @@ extend Deck {
             let x = a.x + d + 3.;
             let width = w - d - 8.;
             ui.label_fit_left(x, a.y + 17., width, pen::ITEM.tone(c), REWARDS[k]);
-            ui.label_fit_left(x, a.y + 39., width, pen::CAPTION_TEXT, if b.room == 28 {
-                ["West", "Centre", "East"][j]
+            ui.label_fit_left(x, a.y + 39., width, pen::CAPTION_TEXT, if b.flagship() {
+                BOSSES[b.region as usize]
             } else { MISSIONS[b.routes[j] as usize] });
             if party > 1 {
                 let votes = self.pilots.iter().filter(|p| p.offline == 0 && p.selection == j as i32 + 1).count();
@@ -270,7 +274,7 @@ extend Deck {
             if enter {
                 let y = q.y - r - 25.;
                 ui.fill_cut(Rect::new(q.x - 76., y - 14., 152., 28.), 6., rgb(DARK, 0.96));
-                ui.label_centred(q.x, y, pen::ITEM.tone(c), "E   /   Transit");
+                ui.label_centred(q.x, y, pen::ITEM.tone(c), if b.depart > 0 { "In transit" } else { "E   /   Transit" });
             }
         }
         if b.phase == EXITS {
@@ -278,13 +282,5 @@ extend Deck {
                 else { "Fly to a Transit Gate   ·   E to confirm" };
             ui.label_centred(ui.size.x * 0.5, ui.size.y - 115., pen::ITEM, line);
         }
-    }
-    query transit(ui: ~Ui) {
-        // Use Meridian's existing warp tunnel, starting on the covered map swap.
-        let mut fx = protocol::Sprite::default();
-        fx.kind = protocol::WARP_FX;
-        fx.strength = protocol::WARP_OUT + (self.tick - self.jump) as u8;
-        fx.tint = reward_color(self.map.reward as usize);
-        paint::warp(ui, Rect::new(0., 0., ui.size.x, ui.size.y), @[fx]);
     }
 }

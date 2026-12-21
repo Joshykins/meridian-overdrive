@@ -88,18 +88,23 @@ const MISSIONS: [literal; 10] = [
     "Market",
     "Flagship",
 ];
-const REGIONS: [literal; 4] = ["Reef", "Mesa", "Glacier", "Caldera"];
+const REGIONS: [literal; 5] = ["Reef", "Mesa", "Glacier", "Strait", "Caldera"];
+const BOSS_ROOMS: [i32; 5] = [5, 11, 17, 23, 29];
+const FLAME: [u32; 3] = [0x559fff, 0x49ffb2, 0xff3874];
+const DEPARTURE: i32 = 9;
+const MAX_PRESSURE: i32 = 5;
 // Capital silhouettes are normalized to a common length. Offsets follow
 // the rifle houses and flank pivots on each faction's own ship.
 const HALF_LENGTH: i32 = 456;
-const BEAM: [i32; 4] = [112, 124, 130, 84];
-const GUN_PORTS: [[[i32; 2]; 4]; 4] = [
+const BEAM: [i32; 5] = [112, 124, 130, 84, 84];
+const GUN_PORTS: [[[i32; 2]; 4]; 5] = [
     [[-252, -10], [98, -111], [98, 98], [300, -10]],
     [[-378, -14], [30, -134], [30, 126], [320, -4]],
     [[-133, -128], [-133, 120], [152, -101], [152, 93]],
+    [[-253, 0], [-89, -2], [152, 0], [279, 0]],
     [[-300, -86], [-300, 78], [10, -54], [10, 44]],
 ];
-const BOSSES: [literal; 4] = ["Dominion", "Resolute", "Eclipse", "Crownfall"];
+const BOSSES: [literal; 5] = ["Dominion", "Resolute", "Eclipse", "Leviathan", "Crownfall"];
 const REWARDS: [literal; 20] = [
     "Testudo",
     "Arbalest",
@@ -171,8 +176,13 @@ record Brief {
     mission: i32,
     reward: i32,
     targets: i32,
-    wave: i32,
-    next_wave: i32,
+    pressure: i32,
+    stage: i32,
+    depart: i32,
+    destination: i32,
+    // One bit per real approach, two bits per choice, three lanes per stop.
+    branches: [u8; 30],
+    trail: [u8; 30],
     seconds: i32,
     seed: u32,
     faction: i32,
@@ -210,6 +220,7 @@ record PilotLog {
     offers: [i32; 3],
     mods: i32,
     shop: i32,
+    inspecting: i32,
     rank: [i32; 6],
     cards: [[u8; 15]; 12],
 }
@@ -224,6 +235,9 @@ extend PilotLog {
         } else {
             (100 * self.charge / start).min(100)
         }
+    }
+    query calibrating() -> bool {
+        self.menu == 11 && self.installing == 0
     }
     query station() -> Option<usize> {
         (0..3).find(|@j| {
@@ -314,36 +328,55 @@ const GATE_X: [i32; 3] = [400, 800, 1200];
 const GATE_RANGE:i32=94;
 const GATE_Y: i32 = 100;
 
-// The same surveyed shoreline is used by placement, the flight camera and Studio.
-// The banks follow Skyline's tidal channel, upland inlet, cut, and ice fissures.
-// X = level lot, o = small foundation, . = water, woodland or steep slope.
-const COAST: [[literal; 5]; 8] = [
-    [".XXX....X.", ".XXo....X.", ".XX....oX.", ".Xo...oXX.", ".Xo...oXX."],
-    ["...oo.....", "..oooooo..", "..ooooo...", "..ooXXo...", "...oooo..."],
-    [".XXXXXXXXo", ".XXXXXXXXo", ".XXXXXXXXo", ".XXXXXXXoo", ".oXXXXXX.o"],
-    ["..XXooXoXo", "..XXXXXXoo", ".oXXXXXX..", ".XXXXXXX..", ".XXXXXXX.."],
-    [".XXXX..XX.", ".XXXX.oXXo", ".oXX..XX..", "..X...XXo.", "..X...XXX."],
-    [".X...XXXX.", ".....XXXX.", "..X..XXXX.", ".oX..XXXX.", "..X....XX."],
-    [".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX."],
-    [".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX."],
+extend Brief {
+    query flagship() -> bool {
+        BOSS_ROOMS.contains(@(self.room + 1))
+    }
+    query gate(j: usize) -> bool {
+        self.room < 29 && j < 3 && self.branches[(self.room + 1) as usize] & (1 << j) != 0
+    }
+    query gate_radius() -> i32 {
+        if self.flagship() { 140 } else { GATE_RANGE }
+    }
+}
+
+// Skyline surveys in map metres. X = level ground, o = secondary lot.
+// The two ports face opposite banks. Market destinations use a paved strip.
+const AIRFIELD: [literal; 5] =
+    [".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX."];
+const OCEAN: usize = 10;
+const GROVE: i32 = 77;
+const COAST: [[literal; 5]; 13] = [
+    AIRFIELD,
+    ["XXXX.....X", "XXX......X", "XX......oX", "XX.....oXX", "Xo.....XXX"],
+    [".XoXXoXXXo", ".XXXXXXXXo", ".oXXoXXXXo", ".XXXoXXXXo", ".XoXXoXXXo"],
+    [".oooooooo.", ".XXXXoXXX.", ".XXXXXXXXo", ".XXXoXXoXo", ".XXXoXXoXo"],
+    [".XXXXo.XXo", ".XXXX..XXo", ".XXX..XXX.", ".XX...XXX.", ".XX...XXX."],
+    ["oXo.XXXXX.", "oX...XXXX.", ".XX..XXXX.", ".XX..XXXX.", ".XXX..XXX."],
+    ["XXXo.....X", "XXXX......", "XXXX......", "XXXX......", "XXXX......"],
+    ["X.....oXXX", "X......XXX", "XX.....oXX", "XXo.....XX", "XXX......X"],
+    [".XXXXXXXX.", ".XXXXXXXXo", "XXXXXXXXXX", "XXXXXXXXX.", ".XXXXXXXX."],
+    ["..XXXXXX..", ".XXXXXXXX.", ".XXXXXXXX.", ".XXXXXXXX.", ".oXXXXXX.."],
+    [".........."; 5],
+    AIRFIELD,
+    AIRFIELD,
 ];
-const COORDS: [[i32; 2]; 8] = [
-    [800, 2360],
-    [2080, 2592],
-    [1600, 6704],
-    [1600, 7240],
-    [2400, 10512],
-    [2400, 11176],
-    [3200, 13488],
-    [3200, 13488],
+const COORDS: [[i32; 2]; 13] = [
+    [800, 1200], [800, 2360],
+    [1600, 6704], [1600, 7240],
+    [2400, 10512], [2400, 11176],
+    [800, 2656], [800, 2928],
+    [3200, 13488], [3200, 13488],
+    [2184, 1472],
+    [1600, 5360], [2400, 9400],
 ];
 extend Brief {
     query coast() -> usize {
-        if self.mission == 3 {
-            return 0;
+        if self.mission == 3 || (self.mission == 9 && self.region == 3) {
+            return OCEAN;
         }
-        if self.mission == 9 && self.region == 0 {
-            return 1;
+        if self.mission == 8 {
+            return [0, 11, 12, 0, 8][self.region as usize];
         }
         (self.region * 2 + self.room % 2) as usize
     }

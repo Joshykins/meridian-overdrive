@@ -1,0 +1,13 @@
+// Second take. A wound string with a little more octave and less pick noise.
+Synth((
+    oscs: [
+        (wave: Fm, gain: 0.74, ratio: 2.008, shape: 0.36, fine: 2.0),
+        (wave: Fm, gain: 0.41, ratio: 3.025, shape: 0.43, octave: 1, fine: 4.0, retrigger: true),
+        (wave: Noise, gain: 0.027),
+    ],
+    filter: (cutoff: 940.0, keytrack: 0.45, velocity: 0.88, env: 2.14, resonance: 0.23),
+    amp: (a: 0.002, d: 0.72, s: 0.35, r: 0.033),
+    mod_env: (a: 0.002, d: 0.073, s: 0.09, r: 0.027),
+    lfos: [(to: Pitch, rate: 4.49, amount: 0.061, delay: 0.38)],
+    punch: -0.39, punch_time: 0.025, velocity: 0.88, voices: 6,
+))

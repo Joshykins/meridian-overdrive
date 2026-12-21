@@ -9,9 +9,13 @@ struct Radio [default] {
     busy: bool,
     seats: List<math::PlayerId>,
 }
+// Fleet and six career ranks occupy 26 bits. The room owner's upper
+// bits select a single difficulty for the entire deterministic roster.
+const LOADOUT_MASK: i64 = (1 << 26) - 1;
 fn setup(bytes: @[u8]) -> Option<i64> {
     let n = canvas::decode::<i64>(bytes).ok()?;
-    (n >= 0 && (n & 3) < 3 && Career::read(n >> 2).is_some()).then_some(n)
+    (n >= 0 && n >> 26 <= MAX_PRESSURE as i64 && (n & 3) < 3
+        && Career::read((n & LOADOUT_MASK) >> 2).is_some()).then_some(n)
 }
 fn decode_tick(tick: List<(math::PlayerId, List<List<u8>>)>, seats: @[math::PlayerId]) -> [Command; 4] {
     let mut commands = [Command::default(); 4];
@@ -39,6 +43,12 @@ extend Deck {
     update local_input(ui: @Ui) {
         use KeyCode::*;
         if !ui.interactive || self.paused || ui.input.focus_lost {
+            self.keys = 0;
+            return;
+        }
+        if self.pilots[self.local].calibrating() || ui.input.held.contains(@Key::Tab)
+            || (self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC))
+        {
             self.keys = 0;
             return;
         }
@@ -71,6 +81,8 @@ extend Deck {
         // Keep taps latched until sampled, but sample the held state on every
         // step. Multiple simulation steps may share one input frame.
         let held = if ui.interactive && !ui.input.focus_lost && !self.paused
+            && !self.pilots[self.local].calibrating() && !ui.input.held.contains(@Key::Tab)
+            && !(self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC))
             && ui.input.down { SHOOT } else { 0 };
         let cmd = Command {
             bits: (self.keys | held | CONFIRM | (take(~self.action) << 10)) as u16,
@@ -104,7 +116,8 @@ extend Deck {
         for e in take(~net.data.events) {
             match e {
                 RoomEvent::Joined => {
-                    let choice = self.selected as i64 | (self.career.pack() << 2);
+                    let choice = self.selected as i64 | (self.career.pack() << 2)
+                        | ((self.pressure as i64) << 26);
                     room(Setup(canvas::message(choice)))?;
                 }
                 RoomEvent::Started(seed, roster) => {
@@ -117,9 +130,12 @@ extend Deck {
                         .iter()
                         .position(|p| Some(*p) == net.data.local)
                         .ok_or("Missing pilot")?;
+                    let leader = roster.iter().find(|p| Some(p.0) == net.data.host)
+                        .ok_or("Missing flight leader")?;
+                    self.pressure = (setup(@leader.1).ok_or("Invalid leader setup")? >> 26) as i32;
                     let seats = roster
                         .iter()
-                        .map(|p| setup(@p.1).ok_or("Invalid loadout"))
+                        .map(|p| setup(@p.1).map(|n| n & LOADOUT_MASK).ok_or("Invalid loadout"))
                         .collect::<Result<List<_>, _>>()?;
                     self.practice = false;
                     self.mission = 0;
@@ -191,6 +207,12 @@ extend Deck {
                 );
             }
             let host = d.local == d.host;
+            if let Some(bits) = d.players.iter().find(|p| Some(p.slot) == d.host)
+                .and_then(|p| setup(@p.setup))
+            {
+                ui.label_fit_left(r.x, r.y + 55., r.w, pen::VALUE.tone(GOLD),
+                    @format("Squad pressure    {} / {}", bits >> 26, MAX_PRESSURE));
+            }
             let ready = d.players.iter().any(|p| Some(p.slot) == d.local && p.ready);
             let can = d.players.len() >= 2
                 && d.players

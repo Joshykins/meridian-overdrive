@@ -48,6 +48,22 @@ lines = [
     "",
     "Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) with "
     "`python3 scripts/sponsors.py --write`.",
+    "",
+    "## Combat rules",
+    "",
+    "- **Direct hits** come from Attack, Special, a damaging Dash or a Drone weapon. "
+    "A piercing shot counts once per target. Reflections, Fuse blasts, Shard bites and damage over time "
+    "do not count toward direct hits.",
+    "- **Movement bonuses** work during normal flight and dashes. Overtake, Slipstream, Bank Turn "
+    "and Scavenger Run can keep them active after you stop.",
+    "- **Close Pass** triggers on every third direct hit, even against a single foe. "
+    "Thread the Needle also triggers it on each reflection without changing the hit count.",
+    "- **Ground Rod** builds a charge every 0.6s, even while flying. You can store one charge, "
+    "or two with Capacitor. A charge automatically boosts your next direct hit.",
+    "- **Burn** stacks deal damage together for 3s. Each new stack refreshes the duration. "
+    "A foe can carry up to 25 stacks per pilot.",
+    "- **Fuses** burst around their target after 1s. Each pilot can have one active Fuse per foe.",
+    "- **Shards** hunt and bite foes. You can have six at once before upgrading Full Nest.",
 ]
 paths = 0
 for i, (name, text, gate, owners, raw) in enumerate(cards):

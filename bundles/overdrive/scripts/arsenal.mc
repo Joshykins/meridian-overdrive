@@ -53,11 +53,9 @@ extend Pilot {
             ~self.drone,
             ~self.drive,
             ~self.turn_cd,
-            ~self.graze_time,
             ~self.safe,
             ~self.slip,
             ~self.parry,
-            ~self.rod,
             ~self.restart,
             ~self.circuit,
             ~self.cadence,
@@ -70,6 +68,13 @@ extend Pilot {
             ~self.drone_guard,
         ] {
             dec(v);
+        }
+        if self.h.has(GROUND_ROD) {
+            self.rod += 1;
+            if self.rod == 18 {
+                self.rod = 0;
+                self.stock();
+            }
         }
         if self.h.dome > 0 {
             dec(~self.h.dome);
@@ -95,8 +100,9 @@ extend Pilot {
         self.chain += n;
         if self.chain >= 4 {
             self.chain -= 4;
-            self.cadence = self.h.stat(CADENCE, 90, 12);
-            self.combo = 0;
+            self.cadence = self.cadence.max(self.h.stat(CADENCE, 90, 12));
+            // Fast Hands can start the next set with a spare hit.
+            self.combo = if self.chain > 0 { 60 } else { 0 };
         }
     }
 }
@@ -119,7 +125,7 @@ extend Sortie {
         let h = @self.pilots[i].h;
         let core = if slot < 4 { h.core(slot as usize) } else { None };
         let reflect = core.is_some_and(|c| c < 4) || slot == RETALIATE;
-        let color = if slot == RETURN { 0xffca50 } else { core.map_or(0xc6eaff, |c| PAINT[c / 15]) };
+        let color = if slot == RETURN { 0xffca50 } else { core.map_or(FLAME[h.craft as usize], |c| PAINT[c / 15]) };
         let extra = if slot == ATTACK && h.has(LANCE_TIP) {
             1
         } else if slot == SPECIAL && h.has(CUT_THROUGH) {
@@ -164,7 +170,7 @@ extend Sortie {
             && ((dir - p.move_dir) as i16).unsigned_abs() > 13500
             && p.h.has(BANK_TURN)
         {
-            p.drive = p.h.stat(BANK_TURN, 60, 8);
+            p.drive = p.drive.max(p.h.stat(BANK_TURN, 60, 8));
             if p.turn_cd == 0 && p.h.has(REVERSAL) {
                 p.turn = 1;
                 p.turn_cd = 60;
@@ -179,7 +185,7 @@ extend Sortie {
             p.h.dash = 54 * (100 - p.h.stat(LIGHT_FRAME, 15, 3)) / 100;
             p.h.guard = p.h.guard.max(7);
             if p.h.has(OVERTAKE) {
-                p.drive = 36 + 6 * p.h.boost(OVERTAKE);
+                p.drive = p.drive.max(36 + 6 * p.h.boost(OVERTAKE));
             }
             if p.h.has(SINK_STEP) {
                 self.well(i, pos, 116, 60);
@@ -192,10 +198,6 @@ extend Sortie {
         let dash = p.dash_time > 0;
         dec(~p.dash_time);
         p.fast = if moving || dash || p.drive > 0 { p.fast + 1 } else { 0 };
-        p.still = if moving || dash { 0 } else { p.still + 1 };
-        if p.still % 18 == 0 && p.still > 0 && p.h.has(GROUND_ROD) {
-            p.stock();
-        }
         p.h.bank = if moving { ((dir - a) as i16 as i32 / 64).clamp(-350, 350) } else { 0 };
         let speed = if dash {
             32 * (100 + p.h.stat(OVERTAKE, 25, 5)) / 100
@@ -206,13 +208,9 @@ extend Sortie {
         };
         let q = pos.go(if dash { p.direction } else { dir }, speed);
         let q = Pos(q.0.clamp(WEST + 20, EAST - 20), q.1.clamp(NORTH + 20, SOUTH - 20));
-        if !screened(@self.peaks, pos, Pos(q.0, pos.1), 14) {
-            self.pilots[i].h.x = q.0;
-        }
-        let slide = self.pilots[i].pos();
-        if !screened(@self.peaks, slide, Pos(slide.0, q.1), 14) {
-            self.pilots[i].h.y = q.1;
-        }
+        let slide = self.glide(pos, q, 14, 20);
+        self.pilots[i].h.x = slide.0;
+        self.pilots[i].h.y = slide.1;
         let p = ~self.pilots[i];
         let h = p.h;
         let pos = p.pos();
@@ -363,7 +361,7 @@ extend Sortie {
         let p = ~self.pilots[i];
         if p.h.impulse > 0 {
             let color = h.core(if special { 1 } else { 0 }).map_or(
-                if special || p.h.impulse == 125 { 0xffc869 } else { 0x73e9ff }, |c| PAINT[c / 15],
+                FLAME[h.craft as usize], |c| PAINT[c / 15],
             );
             p.muzzle = pos.glyph(46, p.h.impulse, color);
             p.muzzle.angle = a;
@@ -377,7 +375,7 @@ extend Sortie {
         let Some(c) = p.h.core(3) else {
             return;
         };
-        let q = p.orb(self.t, @self.peaks);
+        let q = p.orb(self.t, @self.peaks, @self.towers);
         if p.drone > 0 {
             return;
         }
@@ -453,6 +451,8 @@ extend Sortie {
     }
     update firearms() {
         let old = take(~self.bolts);
+        let guided = self.shots.iter().enumerate().filter(|(_, s)| s.power == MISSILE_POWER)
+            .map(|(i, _)| i).collect::<List<_>>();
         for mut b in old {
             let i = b.i;
             if b.slot == DASH {
@@ -486,7 +486,7 @@ extend Sortie {
             }
             b.life -= 1;
             let steps = if b.speed > 22 { 3 } else { 1 };
-            for k in 0..steps {
+            'step: for k in 0..steps {
                 let next = b.pos.go(b.a, b.speed * (k + 1) / steps - b.speed * k / steps);
                 if b.speed > 0 && screened(@self.peaks, b.pos, next, b.r) {
                     self.fx.push(next.glyph(24, 17, 0xffcf7e));
@@ -496,6 +496,24 @@ extend Sortie {
                 if b.speed > 0 && self.hit_cover(b.pos, next, b.r) {
                     b.life = 0;
                     break;
+                }
+                // Swept interception also catches a rail round crossing a
+                // missile between ticks. Reflecting volumes take precedence.
+                if !b.reflect {
+                    for @k in @guided {
+                        let s = ~self.shots[k];
+                        if s.speed > 0 && screened(@[(s.pos, 14)], b.pos, next, b.r)
+                            && !screened(@self.peaks, next, s.pos, 0)
+                        {
+                            s.speed = 0;
+                            self.fx.push(s.pos.glyph(49, 45, 0xff943b));
+                            if b.pierce == 0 {
+                                b.life = 0;
+                                break 'step;
+                            }
+                            b.pierce -= 1;
+                        }
+                    }
                 }
                 b.pos = next;
                 if !b.pos.inside() {
@@ -519,8 +537,9 @@ extend Sortie {
                     {
                         continue;
                     }
+                    let wall = e.kind == WALL && b.speed > 0;
                     self.hit(~b, j);
-                    if b.pierce == 0 {
+                    if b.pierce == 0 || wall {
                         b.life = 0;
                         break;
                     }

@@ -73,6 +73,9 @@ fn open(input: @ModeInput) -> HostResult<Option<Box<Sortie>>> {
         ..Default::default()
     });
     s.b.seed = seed;
+    s.b.pressure = value(input, "pressure").clamp(0, MAX_PRESSURE as i64) as i32;
+    s.difficulty = s.difficulty * (100 + 20 * s.b.pressure) / 100;
+    s.pace = s.pace * (100 + 12 * s.b.pressure) / 100;
     for i in 0..input.players.clamp(1, 4) {
         let setup = value(input, @format("seat{i}"));
         let rank = Career::read(setup >> 2).ok_or(api::HostError::BadArg)?;
@@ -97,6 +100,8 @@ fn open(input: @ModeInput) -> HostResult<Option<Box<Sortie>>> {
         });
     }
     s.b.room = value(input, "room").clamp(0, 29) as i32;
+    s.b.trail[s.b.room as usize] = 2;
+    s.b.branches[s.b.room as usize] = 2;
     s.enter(value(input, "mission").clamp(0, 9) as i32, (seed % 9) as i32);
     if s.preview {
         s.b.phase = PREVIEW;

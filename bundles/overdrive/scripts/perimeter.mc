@@ -81,16 +81,25 @@ fn perimeter(ui: ~Ui, lo: Vec2, hi: Vec2, pilot: Vec2) {
         }
     }
 }
-fn mountain(ui: ~Ui, q: Vec2, r: f32, near: bool) {
+// The outer edge is the projectile collision disc. All of the hatching
+// points inward, leaving the actual flight corridor unobscured.
+fn restriction(ui: ~Ui, q: Vec2, r: f32, near: bool) {
     let amber = 0xffcf7e;
-    let alpha = if near { 1. } else { 0.71 };
-    for j in 0..6 {
-        let a = j as f32 * angles::TAU / 6.;
-        ui.arc(q, r, a + 0.08, a + 0.97, 4., rgb(DARK, alpha * 0.74));
-        ui.arc(q, r, a + 0.08, a + 0.97, 1.7, rgb(amber, alpha));
-        ui.diamond(q + Vec2::from_angle(a) * r, 2.6, rgb(amber, alpha));
+    let alpha = if near { 1. } else { 0.68 };
+    let width = (r * 0.14).clamp(2., 9.);
+    ui.arc(q, r - width * 0.5, 0., angles::TAU, width, rgb(DARK, alpha * 0.7));
+    ui.arc(q, r - 1., 0., angles::TAU, 1.8, rgb(amber, alpha));
+    for j in 0..18 {
+        let a = j as f32 * angles::TAU / 18.;
+        let d = Vec2::from_angle(a);
+        let p = q + d * (r - 1.);
+        ui.stroke(p, p - (d + d.perp() * 0.65) * (width - 1.), 1.5, rgb(amber, alpha * 0.82));
     }
-    let o = q + Vec2::Y * r;
+}
+fn mountain(ui: ~Ui, q: Vec2, r: f32, near: bool) {
+    restriction(ui, q, r, near);
+    let amber = 0xffcf7e;
+    let o = q + Vec2::Y * (r - 10.).max(0.);
     ui.fill_cut(Rect::new(o.x - 15., o.y - 10., 30., 20.), 5., rgb(DARK, 0.96));
     ui.polyline(
         @[o + Vec2::new(-10., 5.), o + Vec2::new(-3., -6.), o + Vec2::new(4., 5.)],

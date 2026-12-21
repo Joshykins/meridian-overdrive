@@ -2,6 +2,8 @@ import root::{catalog::*,theatre::*,Angle,Fx,host,Bank,HostResult,ModeInput,Inbo
 include hangar;
 include rewards;
 include operation;
+include fleet;
+include barrage;
 include cover;
 include arsenal;
 include impacts;
@@ -58,15 +60,12 @@ struct Pilot [default] {
     firing: bool,
     sequence: i32,
     drone: i32,
-    still: i32,
     stock: i32,
     fast: i32,
     drive: i32,
     move_dir: i32,
     turn: i32,
     turn_cd: i32,
-    graze: i32,
-    graze_time: i32,
     safe: i32,
     slip: i32,
     parry: i32,
@@ -103,11 +102,11 @@ extend Pilot {
         self.h.has(REDLINE) && self.fast >= 60
     }
     // Retract the orbit along its spoke at obstacles and the arena edge.
-    query orb(t: i32, peaks: @[(Pos, i32)]) -> Pos {
+    query orb(t: i32, peaks: @[(Pos, i32)], towers: @[(Pos, i32)]) -> Pos {
         let origin = self.pos();
         for reach in [47, 32, 17] {
             let q = origin.go(t * 500, reach);
-            if q.inside() && peaks.iter().all(|@(c, r)| !q.near(c, r + 10)) {
+            if q.inside() && peaks.iter().chain(towers).all(|@(c, r)| !q.near(c, r + 10)) {
                 return q;
             }
         }
@@ -123,10 +122,12 @@ struct Sortie [default] {
     seed: u32,
     t: i32,
     remaining: i32,
+    alert: bool,
     foes: List<Foe>,
     city: List<Glyph>,
     lots: [[(usize, usize); 10]; 5],
     peaks: List<(Pos, i32)>,
+    towers: List<(Pos, i32)>,
     shots: List<Round>,
     bolts: List<Bolt>,
     zones: List<Zone>,
@@ -182,11 +183,17 @@ extend Sortie {
                 }
             }
         }
+        if self.b.depart > 0 {
+            self.transit_step();
+            return;
+        }
         for i in 0..self.pilots.len() {
             if !self.pilots[i].active() {
                 continue;
             }
-            self.fly(i);
+            if !self.pilots[i].h.calibrating() {
+                self.fly(i);
+            }
             if matches(self.b.phase, STORE | RECOVERY) {
                 dec(~self.pilots[i].h.installing);
                 if self.pilots[i].h.menu != 0 {

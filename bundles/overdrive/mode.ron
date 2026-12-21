@@ -1,9 +1,19 @@
 (
-    id: "overdrive", version: 14,
+    id: "overdrive", version: 15,
     name: (key: "name"), blurb: Some((key: "blurb")),
     icon: Glyph("orbit"),
     runtime: Wasm(fuel_per_tick: 8000000),
     engine: (abi: 1),
+    loading: (
+        enter: (
+            style: Flight, accent: 0x60eaff, background: 0x040c17,
+            label: "Flight control", title: "OVERDRIVE", subtitle: "Cleared for takeoff",
+        ),
+        leave: (
+            style: Flight, accent: 0xffbd67, background: 0x100e20,
+            label: "Flight complete", title: "OVERDRIVE", subtitle: "Returning to the Arcade",
+        ),
+    ),
     game: Some((
         api: 1, host: Canvas, presentation: "view.v1", default_map: "skyline",
         banks: [
@@ -40,6 +50,100 @@
             "bank.self.career.1.paid",
         ],
     )),
+    // Flight-plane effects share the weapon and sponsor palettes.
+    vfx: (entries: [
+        (key:"guard", core:(187,251,255,255), glow:(146,250,255,220), intensity:125),
+        (key:"arc", core:(162,193,255,255), glow:(105,156,255,220), intensity:125),
+        (key:"flame", core:(255,181,130,255), glow:(255,136,54,220), intensity:125),
+        (key:"fuse", core:(255,159,154,255), glow:(255,101,93,220), intensity:125),
+        (key:"focus", core:(255,222,149,255), glow:(255,202,85,220), intensity:125),
+        (key:"blade", core:(229,250,178,255), glow:(214,247,132,220), intensity:125),
+        (key:"well", core:(221,181,255,255), glow:(201,137,255,220), intensity:125),
+        (key:"drift", core:(162,255,190,255), glow:(106,255,151,220), intensity:125),
+        (key:"swarm", core:(137,252,228,255), glow:(65,251,212,220), intensity:125),
+        (key:"impact", core:(255,128,144,255), glow:(255,51,77,220), intensity:125),
+        (key:"gold", core:(255,220,162,255), glow:(255,200,105,220), intensity:125),
+        (key:"wake", core:(142,255,207,255), glow:(73,255,178,220), intensity:125),
+        (key:"plasma", core:(255,131,168,255), glow:(255,56,116,220), intensity:125),
+        (key:"rail", core:(149,195,255,255), glow:(85,159,255,220), intensity:125),
+    ]),
+    recipes: [
+        (key:"guard", palette:"guard", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Ring, count:1, radius:(1048576), ticks:3, delay:1),
+        ]),
+        (key:"arc", palette:"arc", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Sparks, count:9, radius:(1245184), ticks:2),
+        ]),
+        (key:"flame", palette:"flame", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Smoke, count:3, radius:(786432), ticks:4, delay:1),
+        ]),
+        (key:"fuse", palette:"fuse", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Shards, count:6, radius:(1441792), ticks:3, delay:1),
+        ]),
+        (key:"focus", palette:"focus", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Glow, count:1, radius:(524288), ticks:3),
+        ]),
+        (key:"blade", palette:"blade", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Shards, count:5, radius:(1245184), ticks:2),
+        ]),
+        (key:"well", palette:"well", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Glow, count:1, radius:(983040), ticks:5),
+        ]),
+        (key:"drift", palette:"drift", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Ring, count:1, radius:(1376256), ticks:3, delay:1),
+        ]),
+        (key:"swarm", palette:"swarm", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Shards, count:8, radius:(1179648), ticks:5),
+        ]),
+        (key:"arrival", palette:"impact", bursts:[
+            (kind:Glow, count:1, radius:(1114112), ticks:2),
+            (kind:Ring, count:1, radius:(2031616), ticks:3),
+        ]),
+        (key:"impact", palette:"impact", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Sparks, count:4, radius:(917504), ticks:2),
+            (kind:Shards, count:5, radius:(1376256), ticks:3, delay:1),
+        ]),
+        (key:"gold", palette:"gold", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Sparks, count:6, radius:(1048576), ticks:4),
+        ]),
+        (key:"wake", palette:"wake", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Glow, count:1, radius:(983040), ticks:3),
+        ]),
+        (key:"plasma", palette:"plasma", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Shards, count:4, radius:(1048576), ticks:2),
+        ]),
+        (key:"rail", palette:"rail", bursts:[
+            (kind:Flash, count:1, radius:(589824), ticks:1),
+            (kind:Ring, count:1, radius:(1638400), ticks:4),
+            (kind:Sparks, count:4, radius:(1114112), ticks:2),
+        ]),
+    ],
     seats: (min_players: 1, max_players: 4, teams: Coop),
     options: (options: [
         (key: "airframe", label: (key: "airframe"), default: 0, kind: Choice(choices: [

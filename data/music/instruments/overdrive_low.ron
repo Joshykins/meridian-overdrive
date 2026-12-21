@@ -1,0 +1,12 @@
+// Picked bass. The octave carries the line on small speakers.
+Synth((
+    oscs: [
+        (wave: Sine, gain: 0.58, retrigger: true),
+        (wave: Fm, octave: 1, gain: 0.45, ratio: 2.003, shape: 0.29, retrigger: true),
+        (wave: Saw, gain: 0.29, octave: 1, fine: 2.5),
+    ],
+    filter: (mode: LowPass4, cutoff: 341.0, keytrack: 0.2, velocity: 0.65, env: 2.25, drive: 0.12),
+    amp: (a: 0.003, d: 0.47, s: 0.68, r: 0.075),
+    mod_env: (a: 0.001, d: 0.12, s: 0.06, r: 0.05),
+    velocity: 0.67, punch: -0.45, punch_time: 0.016, voices: 2,
+))

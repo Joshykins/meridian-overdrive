@@ -40,12 +40,15 @@ extend Sortie {
                 v.aux |= 1 << 24;
             }
             out.push(v);
+            if e.kind == 14 {
+                out.push(e.pos.glyph(60, FIELD_RADIUS, 0xff5577));
+            }
             if let Some(k) = e.power.filter(|_| self.shielded(j)) {
                 let mut cable = e.pos.glyph(31, self.foes[k].pos.0, 0x70edff);
                 cable.aux = self.foes[k].pos.1;
                 out.push(cable);
             }
-            if e.cd < 18 && e.kind >= 4 && e.kind != 5 && e.kind != 13
+            if e.cd < 18 && e.kind >= 4 && !matches(e.kind, 5 | 13 | 14 | 50 | 56 | 59)
                 && !screened(@self.peaks, e.pos, e.aim, 0)
             {
                 let mut line = e.pos.glyph(23, e.aim.0, 0xff635f);
@@ -57,7 +60,7 @@ extend Sortie {
             if p.h.offline != 0 {
                 continue;
             }
-            let mut v = p.pos().glyph(17, 18, 0x70edff);
+            let mut v = p.pos().glyph(17, 18, FLAME[p.h.craft as usize]);
             v.id = i as i32;
             v.angle = p.h.face;
             v.aux = p.dash_time;
@@ -66,14 +69,14 @@ extend Sortie {
                 out.push(p.muzzle);
             }
             if p.wake > 0 {
-                let mut wake = p.departure.glyph(45, p.arrival.0, p.h.core(2).map_or(0x73e9ff, |c| PAINT[c / 15]));
+                let mut wake = p.departure.glyph(45, p.arrival.0, p.h.core(2).map_or(FLAME[p.h.craft as usize], |c| PAINT[c / 15]));
                 wake.aux = p.arrival.1;
                 wake.angle = p.direction;
                 wake.id = p.wake;
                 out.push(wake);
             }
             if let Some(c) = p.h.core(3) {
-                let mut drone = p.orb(self.t, @self.peaks).glyph(18, 10, PAINT[c / 15]);
+                let mut drone = p.orb(self.t, @self.peaks, @self.towers).glyph(18, 10, PAINT[c / 15]);
                 drone.id = i as i32;
                 drone.angle = p.drone_face;
                 drone.aux = (c / 15) as i32;
@@ -105,7 +108,11 @@ extend Sortie {
                 7 | 10 => 0xff3686,
                 _ => 0xff4438,
             };
-            let mut v = s.pos.glyph(19, 5 + s.power / 2, tint);
+            let mut v = if s.power == MISSILE_POWER {
+                s.pos.glyph(56, 14, 0xff943b)
+            } else {
+                s.pos.glyph(19, 5 + s.power / 2, tint)
+            };
             v.angle = s.a;
             out.push(v);
         }
@@ -117,9 +124,6 @@ extend Sortie {
                 v.angle = s.pos.aim(e.pos);
             }
             out.push(v);
-        }
-        for q in @self.loot {
-            out.push(q.glyph(25, 10, 0x87ff80));
         }
         for z in @self.zones {
             if z.kind > 5 {
@@ -137,9 +141,15 @@ extend Sortie {
             v.aux = z.time;
             out.push(v);
         }
+        // Reserve room for obstacles and live ordnance. Loot can pile up
+        // in a prolonged four-pilot fight and has no collision of its own.
+        let room = 800usize.saturating_sub(out.len());
+        for q in self.loot.iter().take(room.saturating_sub(16)) {
+            out.push(q.glyph(25, 10, 0x87ff80));
+        }
         // Losses establish persistent wrecks. Keep them ahead of transient
         // sparks in the draw budget even in a busy co-op volley.
-        let death = |v: @Glyph| v.kind == 33 || (v.kind == MASONRY && v.aux != 0);
+        let death = |v: @Glyph| matches(v.kind, 33 | 48 | 49 | 61 | 62 | 64) || (v.kind == MASONRY && v.aux != 0);
         let remaining = 800usize.saturating_sub(out.len());
         out.extend(self.fx.iter().filter(|v| death(v)).take(remaining).copied());
         let remaining = 800usize.saturating_sub(out.len());

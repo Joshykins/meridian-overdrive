@@ -18,8 +18,8 @@ sed -i '
 /^include radios;/a include reel;\ninclude showroom;
 /^        if self.paused || self.map.phase == DEFEAT/i\        if self.stage == "panels" { return self.showroom(ui, out); }
 /^    seed: u32,/a\    took: u32, delay:u32, held:u32,
-s/"boss" | "flight"/"boss" | "flight" | "siege" | "testudo" | "perimeter" | "duel" | "resolute" | "eclipse" | "crownfall" | "carillon" | "casimir" | "panels" | "handoff"/
-s/if d.stage == "boss" {/if d.stage=="handoff" {d.room=4;d.seed=71031;}\n            if d.stage=="testudo" || d.stage=="perimeter" {d.seed=108;}\n            if d.stage=="carillon" {d.room=9;d.mission=1;d.selected=2;}\n            if d.stage=="casimir" {d.room=17;d.mission=4;d.selected=1;}\n            if d.stage=="duel" {d.room=7;}\n            if d.stage=="resolute" {d.room=14;d.stage="duel".into();}\n            if d.stage=="eclipse" {d.room=22;d.stage="duel".into();}\n            if d.stage=="crownfall" {d.room=29;d.stage="duel".into();}\n            if d.stage == "boss" || d.stage=="duel" {/
+s/"boss" | "flight"/"boss" | "flight" | "siege" | "testudo" | "perimeter" | "duel" | "resolute" | "eclipse" | "leviathan" | "naval" | "crownfall" | "carillon" | "casimir" | "panels" | "handoff"/
+s/if d.stage == "boss" {/if d.stage=="handoff" {d.room=2;d.seed=71031;}\n            if d.stage=="testudo" || d.stage=="perimeter" {d.seed=108;}\n            if d.stage=="carillon" {d.room=9;d.mission=1;d.selected=2;}\n            if d.stage=="casimir" {d.room=17;d.mission=4;d.selected=1;}\n            if d.stage=="duel" {d.room=5;}\n            if d.stage=="resolute" {d.room=11;d.stage="duel".into();}\n            if d.stage=="eclipse" {d.room=17;d.stage="duel".into();}\n            if d.stage=="leviathan" {d.room=23;d.stage="duel".into();}\n            if d.stage=="naval" {d.room=19;d.mission=3;d.stage="siege".into();}\n            if d.stage=="crownfall" {d.room=29;d.stage="duel".into();}\n            if d.stage == "boss" || d.stage=="duel" {/
 s/let inspect = ui.input/let inspect = self.shot_list(ui) || ui.input/
 s/\[self.command(ui); 4\]/[if self.recording(){self.flyby()}else{self.command(ui)};4]/
 ' "$work/overdrive/scripts/canvas/cockpit.mc"

@@ -35,8 +35,8 @@ fn terrain_checks() {
     s.launch(0, SPECIAL, a, 0, 0, 1, 196, 155, 60, false);
     s.firearms();
     assert(s.foes[0].hp < s.foes[0].max);
-    // Three distinct interceptor cadences and one opening pair on
-    // the flanks. A full-strength unmodified Shrike needs two shots
+    // Three distinct interceptor cadences and the opening defenders.
+    // A full-strength unmodified Shrike needs two shots
     // against an opening plant, four against a shielded factory.
     for race in 0..3 {
         s.shots.clear();
@@ -49,7 +49,9 @@ fn terrain_checks() {
         assert(s.shots[0].speed == [14, 12, 9][race as usize]);
     }
     s.enter(0, 0);
-    assert(s.foes.len() == 8);
+    assert(s.foes.iter().filter(|e| e.kind == WALL).count() == 3);
+    assert(s.foes.iter().filter(|e| e.kind == PATROL).count() == 3);
+    assert(s.b.targets == 3);
     assert(s.peaks.iter().all(|@(q, _)| !approach(q)));
     assert(s.peaks.iter().filter(|@(_, r)| *r >= 80).count() == 4);
     assert(s.foes[0].max == 25200 && s.foes[1].max == 42000);
@@ -63,36 +65,20 @@ fn terrain_checks() {
     assert(s.foes[0].hp == 1700);
     s.damage(0, 0, 23500, 0, false);
     assert(s.foes[0].hp <= 0);
-    // Killing only the original objectives leaves the escort and any
-    // aircraft produced by the hangar alive. No rewards until wave three.
+    // A breached power grid calls support without clearing live shots,
+    // replacing surviving defenders, or waiting between stages.
     s.foes[2].cd = 0;
+    let start = s.foes.len();
     s.defend();
-    assert(s.foes.len() == 9 && s.foes.iter().all(|e| e.objective));
-    for e in ~s.foes {
-        if e.kind != PATROL {
-            e.hp = 0;
-        }
-    }
-    assert(!s.finished() && s.b.targets == 3 && s.b.next_wave == 0);
-    s.pilots[0].h.x = 800;
-    s.pilots[0].h.y = NORTH + 85;
-    for wave in 2..=3 {
-        for e in ~s.foes {
-            e.hp = 0;
-        }
-        assert(!s.finished() && s.b.next_wave == WAVE_DELAY);
-        assert(s.foes.is_empty() && s.shots.is_empty());
-        for _ in 0..WAVE_DELAY {
-            assert(!s.finished());
-        }
-        assert(s.b.wave == wave && s.b.next_wave == 0 && s.b.targets == wave + 1);
-        assert(s.foes.iter().all(|e| {
-            e.objective && e.pos.inside() && !s.blocked(e.pos, true)
-                && !e.pos.near(s.pilots[0].pos(), 300)
-        }));
-    }
-    for e in ~s.foes {
-        e.hp = 0;
-    }
-    assert(s.finished());
+    assert(s.foes.len() == start + 1);
+    assert(!s.finished() && s.b.targets == 1 && s.alert);
+    let called = s.foes.len();
+    assert(called > start + 1);
+    assert(!s.finished() && s.foes.len() == called);
+    assert(s.foes[start + 1..].iter().all(|e| {
+        !e.objective && e.pos.inside() && !s.blocked(e.pos, true)
+            && !e.pos.near(s.pilots[0].pos(), 300)
+    }));
+    s.foes[2].hp = 0;
+    assert(s.finished() && s.foes.iter().any(|e| e.hp > 0));
 }
