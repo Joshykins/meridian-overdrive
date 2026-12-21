@@ -2,6 +2,44 @@
 // levels here or audition the individual voices in the live sound studio.
 (
     sounds: {
+        // Hostile locks. The final double click belongs to the lane,
+        // so a single lance can still cut through the broadside warning.
+        "od_lance_lock": (
+            length: 0.73, volume: 0.16, room: 0.06,
+            layers: [
+                Tone(from: 940, to: 690, glide: 0.05, attack: 0.002, decay: 0.05, gain: 0.52),
+                Stack(from: 195, to: 590, glide: 0.68, attack: 0.31, decay: 0.48, gain: 0.48, detune: 1.012, width: 0.43, partials: [(1, 1), (2, 0.26), (3, 0.08)]),
+                Sweep(from: 340, to: 3200, glide: 0.68, q: 3, attack: 0.48, decay: 0.38, gain: 1.92),
+            ],
+        ),
+        "od_lance_fire": (
+            length: 0.69, volume: 0.47, room: 0.24,
+            layers: [
+                Burst(low: 1150, high: 7400, attack: 0.0004, decay: 0.016, gain: 6),
+                Fm(from: 1210, to: 104, glide: 0.14, ratio: 1.51, index: 3.4, fade: 0.063, attack: 0.001, decay: 0.098, gain: 0.79),
+                Tone(from: 236, to: 63, glide: 0.077, attack: 0.002, decay: 0.13, gain: 1.07),
+                Sweep(at: 0.02, from: 3600, to: 230, glide: 0.33, q: 2.7, attack: 0.005, decay: 0.13, gain: 2.38),
+            ],
+        ),
+        "od_lane_charge": (
+            length: 1.10, volume: 0.14, room: 0.12,
+            layers: [
+                Stack(from: 82, to: 218, glide: 1., attack: 0.55, decay: 0.68, gain: 0.86, detune: 1.017, width: 0.76, partials: [(1, 1), (2, 0.53), (3, 0.25)]),
+                Sweep(from: 160, to: 2800, glide: 1.04, q: 2.6, attack: 0.72, decay: 0.64, gain: 2.53),
+                Tone(at: 0.63, from: 655, to: 655, glide: 0., attack: 0.002, decay: 0.052, gain: 0.62),
+                Tone(at: 0.86, from: 873, to: 873, glide: 0., attack: 0.002, decay: 0.057, gain: 0.72),
+            ],
+        ),
+        "od_lane_fire": (
+            length: 1.36, volume: 0.61, room: 0.34,
+            layers: [
+                Burst(low: 470, high: 6500, attack: 0.0004, decay: 0.036, gain: 6.5),
+                Tone(from: 172, to: 39, glide: 0.14, attack: 0.002, decay: 0.26, gain: 1.38),
+                Fm(from: 510, to: 68, glide: 0.19, ratio: 1.47, index: 5, fade: 0.11, attack: 0.002, decay: 0.145, gain: 0.86),
+                Roll(at: 0.02, from: 1550, to: 105, glide: 0.67, attack: 0.014, decay: 0.28, gain: 1.19, swell: 23, depth: 0.58, seed: 452),
+                Patter(at: 0.06, rate: 125, low: 390, high: 4700, q: 3, ring: 0.024, attack: 0.01, decay: 0.23, gain: 1.39, width: 0.93),
+            ],
+        ),
         "od_hull_hit": (
             length: 0.65, volume: 0.88, room: 0.15,
             layers: [

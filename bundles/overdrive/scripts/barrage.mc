@@ -2,8 +2,26 @@
 // dashes across it. Test the visible segment against each pilot, not just
 // the target at the end. Solid terrain and destructible cover stop the shot.
 extend Sortie {
-    update lance(from: Pos, mut to: Pos) {
-        if screened(@self.peaks, from, to, 0) { return; }
+    // Decide the weapon before the warning. Crossing a phase threshold
+    // cannot turn an already announced salvo into a different attack.
+    query next_lance(j: usize) -> bool {
+        let e = @self.foes[j];
+        let salvo = e.alarm + 1;
+        match e.kind {
+            LANCE | SHRIKE => true,
+            FRIGATE => self.b.faction == 1 && salvo % 2 == 1,
+            DESTROYER | WALKER => salvo % 2 == 0,
+            BATTERY => match self.b.region {
+                0 => self.b.stage >= 2 && j == 4,
+                1 => j == 1 || j == 4,
+                2 => j % 2 == 0 || self.b.stage == 3,
+                3 => j == 2,
+                _ => (salvo + j as i32) % 2 == 0,
+            },
+            _ => false,
+        }
+    }
+    query lance_end(from: Pos, mut to: Pos) -> Pos {
         if let Some(j) = self.cover_index(from, to, 0) {
             // End the visible beam at the facade, even if this shot brings
             // it down. Pilots *before* the building are still in the path.
@@ -20,13 +38,18 @@ extend Sortie {
                 }
             }
             to = far;
-            self.hit_cover(from, to, 0);
         }
+        to
+    }
+    update lance(from: Pos, to: Pos) {
+        if screened(@self.peaks, from, to, 0) { return; }
+        let to = self.lance_end(from, to);
+        self.hit_cover(from, to, 0);
         let mut beam = from.glyph(62, to.0, 0xff415b);
         beam.aux = to.1;
         self.fx.push(beam);
         for k in 0..self.pilots.len() {
-            if screened(@[(self.pilots[k].pos(), 22)], from, to, 0) {
+            if screened(@[(self.pilots[k].pos(), LANCE_RADIUS)], from, to, 0) {
                 self.hurt(k, 1590, 5);
             }
         }
@@ -54,19 +77,8 @@ extend Sortie {
             _ => 115,
         };
         e.cd = ((cd - if radar { 12 } else { 0 }) * 100 / self.pace).max(24);
-        let beam = match kind {
-            LANCE | SHRIKE => true,
-            FRIGATE => self.b.faction == 1 && salvo % 2 == 1,
-            DESTROYER | WALKER => salvo % 2 == 0,
-            BATTERY => match self.b.region {
-                0 => stage >= 2 && j == 4,
-                1 => j == 1 || j == 4,
-                2 => j % 2 == 0 || stage == 3,
-                3 => j == 2,
-                _ => (salvo + j as i32) % 2 == 0,
-            },
-            _ => false,
-        };
+        let beam = e.charging;
+        e.charging = false;
         let missiles = match kind {
             GUNSHIP | CORVETTE => 1,
             CRUISER => 2,

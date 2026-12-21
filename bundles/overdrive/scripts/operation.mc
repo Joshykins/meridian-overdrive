@@ -102,6 +102,7 @@ struct Foe [default] {
     cd: i32,
     alarm: i32,
     aim: Pos,
+    charging: bool,
     objective: bool,
     power: Option<usize>,
     supply: i32,
@@ -657,12 +658,18 @@ extend Sortie {
                 }
                 continue;
             }
-            if e.cd > 18 {
+            if e.cd == LANCE_TICKS && self.next_lance(j) {
+                let end = self.lance_end(pos, target);
+                self.foes[j].charging = true;
+                self.foes[j].aim = end;
+            }
+            let e = ~self.foes[j];
+            if !e.charging && e.cd > 18 {
                 e.aim = target;
             }
             // Keep the barrel on the locked world point while its mount
             // moves. A pilot can still dodge after the lock.
-            if e.cd > 18 || matches(kind, BATTERY | CAPITAL | DESTROYER | CRUISER) {
+            if e.charging || e.cd > 18 || matches(kind, BATTERY | CAPITAL | DESTROYER | CRUISER) {
                 e.face = pos.aim(e.aim);
             }
             let a = e.face;
@@ -676,7 +683,7 @@ extend Sortie {
                 GIANT => 1,
                 _ => 0,
             };
-            let locked = kind == SHRIKE && e.cd <= 18;
+            let locked = e.charging;
             if speed > 0 && !locked {
                 let dir = if kind == FREIGHT {
                     (age / 280 + j as i32) % 2 * 32768
