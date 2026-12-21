@@ -116,23 +116,13 @@ extend Deck {
         }
     }
 }
-fn civilian_fx(ui: ~Ui, v: Glyph, q: Vec2, r: f32) {
-    if v.kind != 32 { return; }
+fn tower_warning(ui: ~Ui, q: Vec2, r: f32) {
     let hover = q.distance(ui.cursor) < r;
-    if matches(v.aux, 1 | 8) {
-        restriction(ui, q, r, hover);
-        if hover {
-            let p = q + Vec2::Y * (r + 18.);
-            let x = p.x.clamp(148., ui.size.x - 148.);
-            ui.fill_cut(Rect::new(x - 147., p.y - 14., 294., 28.), 6., rgb(DARK, 0.97));
-            ui.label_centred(x, p.y, pen::CAPTION.tone(GOLD), "Tower    /    Blocks flight and fire");
-        }
-    }
-    if v.angle < v.turret || hover {
-        for j in 0..v.turret {
-            let p = q + Vec2::new((2 * j + 1 - v.turret) as f32 * 4., -r - 6.);
-            ui.diamond(p, 4., rgb(DARK, 0.95));
-            ui.diamond(p, 3., rgb(if j < v.angle { GOLD } else { 0x593831 }, 1.));
-        }
+    restriction(ui, q, r, hover);
+    if hover {
+        let p = q + Vec2::Y * (r + 18.);
+        let x = p.x.clamp(148., ui.size.x - 148.);
+        ui.fill_cut(Rect::new(x - 147., p.y - 14., 294., 28.), 6., rgb(DARK, 0.97));
+        ui.label_centred(x, p.y, pen::CAPTION.tone(GOLD), "Tower    /    Blocks flight and fire");
     }
 }

@@ -555,7 +555,7 @@ extend Deck {
                         col,
                     );
                 }
-                32 | 43 | 44 => civilian_fx(ui, *v, q, r),
+                32 if matches(v.aux, 1 | 8) => tower_warning(ui, q, r),
                 17 => {
                     let p = self.pilots[v.id as usize];
                     if p.hp == 0 {
