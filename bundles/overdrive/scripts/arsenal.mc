@@ -30,12 +30,18 @@ struct Bolt [default] {
     full: bool,
     impulse: i32,
     target: Option<usize>,
+    salvo: u32,
 }
 extend Pilot {
     update reset_weapons() {
         self.h.charge = 0;
         self.h.impulse = 0;
         self.h.vent = 0;
+        self.h.windup = 0;
+        self.h.volley = 0;
+        self.h.special = 0;
+        self.cast_queued = false;
+        self.cast_held = false;
         self.firing = false;
         self.muzzle.id = 0;
         self.wake = 0;
@@ -85,6 +91,46 @@ extend Pilot {
             + self.h.stat(DEEP_CELL, 12, 4)
             + if self.cadence > 0 { self.h.stat(FAST_FEED, 35, 5) } else { 0 };
         self.h.special = (self.h.special - rate).max(0);
+    }
+    // A tap commits through release. A fresh press in the last four ticks
+    // of recovery buffers one follow-up. Releasing a hold never queues one.
+    update advance_special(down: bool) -> bool {
+        let tap = down && !self.cast_held;
+        self.cast_held = down;
+        if self.h.windup > 0 {
+            dec(~self.h.windup);
+            if self.h.windup > 0 {
+                return false;
+            }
+            self.h.volley = self.h.volley_ticks();
+            self.h.vent = 15;
+            self.assigned = 0;
+            // Salvos can overlap. Give each its own first-hit boon, even
+            // when a previous seeker lands late. All expire within 63 ticks.
+            self.salvo = (self.salvo + 1) % 32;
+            self.pending_hits |= 1 << self.salvo;
+        } else if self.h.volley > 0 {
+            dec(~self.h.volley);
+            if self.h.volley % 2 != 0 {
+                return false;
+            }
+        } else {
+            if self.h.special == 0 && (down || self.cast_queued) {
+                self.cast_queued = false;
+                self.firing = false;
+                self.h.charge = 0;
+                self.h.windup = self.h.special_windup();
+                self.h.vent = 0;
+            } else if tap && self.h.special <= 400 {
+                self.cast_queued = true;
+            }
+            return false;
+        }
+        if self.h.volley == 0 {
+            self.h.special = self.h.recovery();
+        }
+        self.h.impulse = 100;
+        true
     }
     update stock() {
         self.stock = (self.stock + 1).min(if self.h.has(CAPACITOR) { 2 } else { 1 });
@@ -142,6 +188,7 @@ extend Sortie {
             life,
             r,
             power: damage * 100,
+            salvo: self.pilots[i].salvo,
             impulse: if slot == ATTACK || slot == SPECIAL { h.impulse } else { 0 },
             pierce: pierce + extra + if (pierce + extra) > 0 && h.has(DEEP_BORE) { 1 } else { 0 },
             reflect,
@@ -217,17 +264,8 @@ extend Sortie {
         if dash {
             p.arrival = pos;
         }
-        // Q is a press edge, independent of the primary's cycle. Cancel a
-        // held rail without leaking a shot. Heat vents after the salvo.
-        let special = bits & CAST != 0 && h.special == 0;
+        let special = p.advance_special(bits & CAST != 0);
         if special {
-            p.firing = false;
-            p.h.charge = 0;
-            p.h.impulse = 100;
-            p.h.vent = 15;
-            p.cooldown = 6;
-            p.h.special = 33000;
-            p.first = true;
             match h.craft {
                 0 => {
                     for k in -4..=4 {
@@ -239,7 +277,7 @@ extend Sortie {
                             26,
                             26,
                             11,
-                            58,
+                            24,
                             if h.fitted(2) { 60 } else { 0 },
                             false,
                         );
@@ -253,17 +291,19 @@ extend Sortie {
                     }
                 }
                 _ => {
-                    // Launch off both wings. Split locks before doubling up.
-                    let count = if h.fitted(2) { 12 } else { 8 };
-                    let mut assigned = 0;
-                    for k in 0..count {
+                    // Fire symmetric pairs from the outside in, keeping
+                    // the target split across the entire moving volley.
+                    let count = h.volley_ticks() + 2;
+                    let spread = (p.h.volley + 1) * 1390 * 8 / count;
+                    let mut assigned = p.assigned;
+                    for side in [-1, 1] {
                         let target = self.nearest(pos, assigned, 1000).or_else(|| {
                             assigned = 0;
                             self.nearest(pos, 0, 1000)
                         });
                         let next = self.bolts.len();
-                        let bearing = a + (2 * k + 1 - count) * 1390 * 8 / count;
-                        self.launch(i, SPECIAL, pos, bearing, 16, 63, 10, 48, 0, true);
+                        let bearing = a + side * spread;
+                        self.launch(i, SPECIAL, pos, bearing, 16, 63, 10, 26, 0, true);
                         if let Some(b) = self.bolts.get_mut(next) {
                             b.target = target;
                             if let Some(j) = target {
@@ -271,9 +311,10 @@ extend Sortie {
                             }
                         }
                     }
+                    self.pilots[i].assigned = assigned;
                 }
             }
-        } else if p.cooldown == 0 {
+        } else if p.h.special_ready() && p.cooldown == 0 {
             let down = bits & SHOOT != 0;
             if down || p.firing {
                 let rate = 100

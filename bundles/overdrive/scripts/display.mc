@@ -7,13 +7,10 @@ extend Sortie {
     query publish() -> HostResult<()> {
         let logs = self.pilots.iter().map(|p| p.h).collect::<List<_>>();
         let mut out = self.city.clone();
-        // Each crest anchors a terrain edit. Intermediate vertices carry
-        // just the rock outline, in the same order used by collision.
-        for (i, @q) in self.peaks.iter().enumerate() {
-            let crest = i % 3 == 1;
-            let depth = (q.0 - WEST).min(EAST - q.0);
-            out.push(q.glyph(15, if crest { depth } else { 0 }, 0));
-        }
+        // Zero radius carries the ordered contour. Positive radii are
+        // the corresponding terrain brushes, never extra HUD obstacles.
+        for @q in @self.peaks { out.push(q.glyph(15, 0, 0)); }
+        for @(q, radius) in @self.summits { out.push(q.glyph(15, radius, 0)); }
         for (j, e) in self.foes.iter().enumerate() {
             if e.hp <= 0 {
                 if e.kind == BATTERY {
@@ -54,10 +51,10 @@ extend Sortie {
                 cable.aux = self.foes[k].pos.1;
                 out.push(cable);
             }
-            if e.cd < 18 && e.kind >= 4 && !matches(e.kind, 5 | 13 | 14 | 50 | 56 | 59)
-                && !screened(@self.peaks, e.pos, e.aim, 0)
-            {
-                let mut line = e.pos.glyph(23, e.aim.0, 0xff635f);
+            let volley = e.cd < 18 && e.kind >= 4 && !matches(e.kind, 5 | 13 | 14 | 50 | 56 | 59);
+            if (e.charging || volley) && !screened(@self.peaks, e.pos, e.aim, 0) {
+                let mut line = e.pos.glyph(if e.charging { LANCE_LOCK } else { 23 }, e.aim.0, 0xff635f);
+                line.id = e.cd;
                 line.aux = e.aim.1;
                 out.push(line);
             }
@@ -145,6 +142,7 @@ extend Sortie {
                 },
             );
             v.aux = z.time;
+            v.id = z.age;
             out.push(v);
         }
         // Reserve room for obstacles and live ordnance. Loot can pile up

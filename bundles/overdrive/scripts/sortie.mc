@@ -90,7 +90,11 @@ struct Pilot [default] {
     repeat: i32,
     marked: i32,
     drone_guard: i32,
-    first: bool,
+    cast_held: bool,
+    cast_queued: bool,
+    assigned: u64,
+    salvo: u32,
+    pending_hits: u32,
 }
 extend Pilot {
     query pos() -> Pos {
@@ -128,6 +132,7 @@ struct Sortie [default] {
     city: List<Glyph>,
     lots: [[(usize, usize); 10]; 5],
     peaks: List<Pos>,
+    summits: List<(Pos, i32)>,
     towers: List<(Pos, i32)>,
     shots: List<Round>,
     bolts: List<Bolt>,

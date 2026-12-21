@@ -80,10 +80,12 @@ extend Deck {
         };
         // Keep taps latched until sampled, but sample the held state on every
         // step. Multiple simulation steps may share one input frame.
-        let held = if ui.interactive && !ui.input.focus_lost && !self.paused
+        let active = ui.interactive && !ui.input.focus_lost && !self.paused
             && !self.pilots[self.local].calibrating() && !ui.input.held.contains(@Key::Tab)
-            && !(self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC))
-            && ui.input.down { SHOOT } else { 0 };
+            && !(self.pilots[self.local].menu != 0 && ui.input.held.contains(@Key::KeyC));
+        let mut held = 0;
+        if active && ui.input.down { held |= SHOOT; }
+        if active && ui.input.held.contains(@Key::KeyQ) { held |= CAST; }
         let cmd = Command {
             bits: (self.keys | held | CONFIRM | (take(~self.action) << 10)) as u16,
             x: q.x.clamp(-2000., 3600.) as i16,

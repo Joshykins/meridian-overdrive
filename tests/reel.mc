@@ -2,7 +2,7 @@
 // in the view only. Every hit, clear, draft and gate goes through the guest.
 extend Deck {
     query recording() -> bool {
-        matches(self.stage.as_str(), "handoff" | "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
+        matches(self.stage.as_str(), "beams" | "handoff" | "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
     }
     update shot_list(ui: ~Ui) -> bool {
         if !self.recording() {
@@ -31,7 +31,10 @@ extend Deck {
         let t = self.tick;
         let mut keys = CONFIRM;
         let mut aim = (800, 385);
-        if self.stage == "handoff" {
+        if self.stage == "beams" {
+            if (28..44).contains(@t) { keys |= 2; }
+            if (70..86).contains(@t) { keys |= 1; }
+        } else if self.stage == "handoff" {
             aim = (1015, 550);
             if t < 22 || (29..49).contains(@t) || (150..220).contains(@t) || (288..313).contains(@t) {
                 keys |= SHOOT;
@@ -111,7 +114,7 @@ extend Deck {
             if h.charge < 20 {
                 keys |= SHOOT;
             }
-            if h.special == 0 && h.charge == 0 {
+            if h.special_ready() && h.charge == 0 && t % 90 < 30 {
                 keys |= CAST;
             }
             aim.0 = if danger == 0 { h.x.clamp(675, 925) } else { h.x.clamp(528, 1072) };
@@ -137,7 +140,7 @@ extend Deck {
             if !is_rail || h.charge < 20 {
                 keys |= SHOOT;
             }
-            if t % 121 == 0 || (h.craft == 2 && t == 1) {
+            if t % 121 == 0 || (h.craft != 0 && t < 55) {
                 keys |= CAST;
             }
             if is_rail && aim.0 - h.x > 535 {

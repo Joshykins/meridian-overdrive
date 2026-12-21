@@ -1,37 +1,32 @@
-// Each flank runs north to south. Twelve uneven crests are connected by
-// off-centre shoulders and narrow cuts. The two ends return to the wall.
+// The base of each slope comes from Skyline's heightfield. Only add
+// summits on real banks. Keep the same footprint for terrain and collision.
+include relief;
 extend Sortie {
     update ridges() {
-        if self.b.coast() == OCEAN { return; }
+        self.summits.clear();
+        let coast = self.b.coast();
+        if coast == OCEAN { return; }
         let mut seed = roll(~self.seed, 65536) as u32;
-        for (edge, side) in [(WEST, 1), (EAST, -1)] {
-            self.peaks.push(Pos(edge, -175));
-            let mut last = 0;
-            let mut y = 0;
-            for k in 0..RIDGE_CRESTS as i32 {
-                let next_y = -100 + 120 * k + roll(~seed, 41) - 20;
-                let depth = if k == 0 || k + 1 == RIDGE_CRESTS as i32 {
-                    95 + roll(~seed, 56)
-                } else if last > 246 {
-                    146 + roll(~seed, 77)
-                } else {
-                    211 + roll(~seed, RIDGE_REACH - 211)
-                };
-                if k > 0 {
-                    let split = 26 + roll(~seed, 17);
-                    let cut = 19 + roll(~seed, 38);
-                    let spur = 8 + roll(~seed, 35);
-                    let offsets = if roll(~seed, 2) == 0 { [-cut, spur] } else { [spur, -cut] };
-                    for (f, offset) in [(split, offsets[0]), (split + 33, offsets[1])] {
-                        let x = (last + (depth - last) * f / 100 + offset).clamp(68, RIDGE_REACH);
-                        self.peaks.push(Pos(edge + side * x, y + (next_y - y) * f / 100));
-                    }
-                }
-                self.peaks.push(Pos(edge + side * depth, next_y));
-                last = depth;
-                y = next_y;
+        let step = (SOUTH - NORTH) / (RIDGE_POINTS as i32 - 1);
+        for (k, edge, side) in [(0, WEST, 1), (1, EAST, -1)] {
+            let mut depths = RIDGE_DEPTH[coast][k];
+            if depths.iter().all(|@x| x == 0) { continue; }
+            // Twelve possible spurs per flank. Keep their shoulders off
+            // water, and within the outer belt reserved for terrain.
+            for i in (2..RIDGE_POINTS).step_by(4) {
+                if depths[i] < 60 || depths[i - 1] == 0 || depths[i + 1] == 0 { continue; }
+                let center = depths[i] - 24 - roll(~seed, 20);
+                let r = (46 + roll(~seed, 34)).min(RIDGE_REACH - center);
+                if r < step { continue; }
+                self.summits.push((Pos(edge + side * center, NORTH + i as i32 * step), r));
+                let shoulder = center + (r * r - step * step).isqrt();
+                depths[i - 1] = depths[i - 1].max(shoulder);
+                depths[i] = depths[i].max(center + r);
+                depths[i + 1] = depths[i + 1].max(shoulder);
             }
-            self.peaks.push(Pos(edge, 1295));
+            for (i, depth) in depths.into_iter().enumerate() {
+                self.peaks.push(Pos(edge + side * depth, NORTH + i as i32 * step));
+            }
         }
     }
 }
@@ -66,11 +61,13 @@ fn ridge_contact(peaks: @[Pos], p: Pos, q: Pos, margin: i32) -> Option<Pos> {
     let right = p.0.max(q.0) + margin;
     if left > WEST + RIDGE_REACH && right < EAST - RIDGE_REACH { return None; }
     for slope in peaks.chunks(RIDGE_POINTS) {
-        let west = slope[0].0 == WEST;
+        let west = slope[0].0 < (WEST + EAST) / 2;
+        let wall = if west { WEST } else { EAST };
         if (west && left > WEST + RIDGE_REACH) || (!west && right < EAST - RIDGE_REACH) { continue; }
         for pair in slope.windows(2) {
             let a = pair[0];
             let b = pair[1];
+            if a.0 == wall && b.0 == wall { continue; }
             if a.1 > p.1.max(q.1) + margin { break; }
             if b.1 < p.1.min(q.1) - margin { continue; }
             if (west && left > a.0.max(b.0)) || (!west && right < a.0.min(b.0)) { continue; }

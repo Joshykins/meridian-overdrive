@@ -46,7 +46,7 @@ Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) w
 | **Storm Eye** | Drone | Every 2s, your drone fires a 30-damage bolt that jumps once. | Open |
 | **Live Hull** | Passive | Taking hull damage sends 45 lightning damage through up to three foes. | Open |
 | **Long Sight** | Passive | Deal 20% more damage to distant foes. | Open |
-| **Deep Cell** | Passive | Special recharges 12% faster. | Open |
+| **Deep Cell** | Passive | Special recovers 12% faster. | Open |
 | **Ground Rod** | Passive | Gain a charge every 0.6s. Your next direct hit spends it to deal 60% more damage. | Open |
 | **Long Arc** | Support | Lightning jumps one extra time and reaches 40% farther. | any Arbalest core or Live Hull |
 | **Static** | Support | Lightning applies Static for 4s. The foe’s next attack shocks it for 60 damage and clears Static. | any Arbalest core or Live Hull |
@@ -112,7 +112,7 @@ Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) w
 | **Tracers** | Support | A crit guarantees your next hit on a different foe within 2s will crit. This bonus cannot trigger itself. | any Witness core or Fine Point |
 | **Pursuit** | Support | Your Drone prioritizes the Marked foe and deals 40% more damage to it. | Lock On |
 | **Handoff** | Support | When a Marked foe dies, transfer the Mark to its nearest ally. | Lock On |
-| **Cold Read** | Support | Each crit from Tracers cuts 1s from your Special cooldown. | Tracers |
+| **Cold Read** | Support | Each crit from Tracers cuts 0.1s from Special recovery. | Tracers |
 | **Blind Spot** | Support | Hits against Marked foes gain 15 percentage points of critical chance. | Lock On + (any Witness core or Fine Point) |
 | **Dead Center** | Legendary | Every third direct hit on a Marked foe is a guaranteed crit that also hits nearby enemies for half damage. | (Tracers or Clean Kill) + (Pursuit or Handoff) |
 
@@ -130,7 +130,7 @@ Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) w
 | **Cadence** | Passive | Land four direct hits within 2s to gain 20% Attack speed for 3s. | Open |
 | **Deep Bore** | Support | Hits that pierce a foe can pierce one more. Seam Cut instead gains 15 damage per foe crossed. | any Censor core or Bore Sight |
 | **Cut Line** | Support | Hitting two foes in one piercing pass makes both take 20% more damage for 3s. | any Censor core or Bore Sight |
-| **Fast Feed** | Support | While Cadence is active, Special recharges 35% faster. | Cadence |
+| **Fast Feed** | Support | While Cadence is active, Special recovers 35% faster. | Cadence |
 | **Sustained** | Support | Each kill during Cadence extends it by 1s, up to 6s remaining. | Cadence |
 | **Sever** | Support | Enemies weakened by Cut Line share 25% of direct damage with the other foes hit in that pass. | Cut Line |
 | **Aftercut** | Support | During Cadence, a piercing hit repeats along its original line after 0.4s for half damage. | Cadence + (any Censor core or Bore Sight) |
@@ -170,11 +170,11 @@ Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) w
 | **Close Pass** | Passive | Every third direct hit cuts Dash cooldown by 0.27s. | Open |
 | **Redline** | Support | After 2s of movement, deal 25% more damage while moving. | any Outrider core or Slipstream |
 | **Bank Turn** | Support | Turn sharply while moving to keep movement bonuses for 2s even if you stop. | any Outrider core or Slipstream |
-| **Quick Draw** | Support | Close Pass also cuts Special cooldown by 0.3s. | Close Pass |
+| **Quick Draw** | Support | Close Pass also cuts Special recovery by 0.1s. | Close Pass |
 | **Safe Lane** | Support | Close Pass blocks all damage for 0.4s. Cooldown 4s. | Close Pass |
 | **Reversal** | Support | Your first hit after a Bank Turn deals double damage. Cooldown 2s. | Bank Turn |
 | **Pacesetter** | Support | While moving, Close Pass cuts twice as much time from Dash cooldown. | Close Pass + (any Outrider core or Slipstream) |
-| **Breakaway** | Legendary | Close Pass instantly readies Dash and Special. Cooldown 4s. | (Bank Turn or Redline) + (Quick Draw or Safe Lane) |
+| **Breakaway** | Legendary | Close Pass readies Dash and ends Special recovery. Cooldown 4s. | (Bank Turn or Redline) + (Quick Draw or Safe Lane) |
 
 ## The Host
 
@@ -191,7 +191,7 @@ Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) w
 | **Full Nest** | Support | Raise the Shard cap from six to ten. | any The Host core or Hatchery |
 | **Feeding** | Support | When a Shard’s target dies, it lives 2s longer and seeks a new foe. | any The Host core or Hatchery |
 | **Magnet** | Support | Salvage flies to you and restores 0.5s of Dash charge. | Scrap Heap |
-| **Refit** | Support | Collecting salvage reduces Special cooldown by 2s. | Scrap Heap |
+| **Refit** | Support | Collecting salvage reduces Special recovery by 0.2s. | Scrap Heap |
 | **Divide** | Support | After a kill, one feeding Shard splits in two for its remaining life, up to the swarm cap. | Feeding |
 | **Rebirth** | Support | Collect salvage to refresh all active Shards to at least 6s of life. | Scrap Heap + (any The Host core or Hatchery) |
 | **Devour** | Legendary | At the swarm cap, Shards bite twice as fast. Every 20 bites create salvage, even against one boss. | (Feeding or Full Nest) + (Magnet or Refit) |

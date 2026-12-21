@@ -15,6 +15,22 @@ extend Deck {
         if gain <= 0. || h.hp <= 0 || matches(self.map.phase, DEFEAT | VICTORY) {
             return;
         }
+        // One voice per event and tick, even for a three-lane broadside.
+        // Pan to the nearest locked point, not the moving ship.
+        for (kind, name) in [(LANCE_LOCK, "od_lance_lock"), (62, "od_lance_fire"),
+                             (30, "od_lane_charge"), (48, "od_lane_fire")] {
+            let target = |v: @Glyph| if kind == LANCE_LOCK || kind == 62 { v.r } else { v.x };
+            let cue = self.objects.iter().filter(|v| v.kind == kind && match kind {
+                LANCE_LOCK => v.id == LANCE_TICKS,
+                30 => v.id == 1,
+                _ => true,
+            }).min_by_key(|v| (target(v) - h.x).abs());
+            if let Some(v) = cue {
+                let pan = ((target(v) - h.x) as f32 / 760.).clamp(-0.72, 0.72);
+                let speed = if kind == 30 { 33. / v.aux as f32 } else { 1. };
+                ui.audio.cue(name, gain, pan, speed);
+            }
+        }
         let craft = h.craft as usize;
         let pitch = 0.97 + (self.tick % 7) as f32 * 0.01;
         if h.dash > prev.dash {
@@ -41,10 +57,11 @@ extend Deck {
         if h.vent == 10 && prev.vent > h.vent {
             ui.audio.cue("od_vent", gain * 0.9, 0., [1., 0.78, 1.21][craft]);
         }
-        if h.special == 0 && prev.special > 0 {
-            ui.audio.cue("od_ready", gain * 0.64, 0., 1.);
+        if h.windup > 0 && prev.windup == 0 {
+            ui.audio.cue("od_seat", gain * 0.72, 0., [1.14, 0.9, 1.3][craft]);
         }
-        if h.impulse > 0 {
+        // One report for the entire seeker salvo.
+        if h.impulse > 0 && prev.volley == 0 {
             let special = h.vent == 15;
             if special {
                 ui.audio.cue(["od_salvo", "od_quake", "od_carillon"][craft], gain, 0., pitch);
@@ -166,6 +183,14 @@ fn engines(f: ~RenderFrame, p: PilotLog, at: Vec3, dir: Vec3, unit: f32, dash: b
             let jet = (dir - side * (sign * 0.66)).normalize();
             disc(f, nozzle + side * (sign * 7. * unit), jet, unit * 8.,
                 p.core(1).map_or(tint, |c| PAINT[c / 15]), 3., p.vent as f32 / 15.);
+        }
+    }
+    if p.windup > 0 {
+        let power = 1. - p.windup as f32 / p.special_windup() as f32;
+        let color = p.core(1).map_or(tint, |c| PAINT[c / 15]);
+        for sign in [-1., 1.] {
+            let tip = at + (dir * (6. + power * 14.) + side * sign * (28. - power * 13.)) * unit;
+            disc(f, tip, dir, (5. + power * 6.) * unit, color, 3., 0.65 + power * 0.65);
         }
     }
     if p.charge > 0 {

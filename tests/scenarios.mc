@@ -34,22 +34,22 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let wall = s.peaks[0];
+    let wall = s.peaks[2];
     let city = s.city.iter().find(|v| v.kind == CIVILIAN && !matches(v.aux, 1 | 8)).unwrap();
     let low = Pos(city.x, city.y);
     assert(s.blocked(wall, true) && s.blocked(wall, false));
     assert(!s.blocked(low, true) && !s.blocked(low, false));
     let p = ~s.pilots[0];
     p.h.x = wall.0 + 40;
-    p.h.y = wall.1 - 42;
-    p.input.value = CONFIRM | 8;
+    p.h.y = wall.1;
+    p.input.value = CONFIRM | 1;
     for _ in 0..12 {
         let previous = s.pilots[0].pos();
         s.fly(0);
         let next = s.pilots[0].pos();
         assert(next != previous && !screened(@s.peaks, previous, next, 14));
     }
-    assert(s.pilots[0].h.x > wall.0 + 40);
+    assert(s.pilots[0].h.x < wall.0 + 40);
     let p = ~s.pilots[0];
     p.h.x = low.0 - 80;
     p.h.y = low.1;
@@ -187,20 +187,31 @@ fn survey(n: i32) {
     }
     let peaks = s.peaks.clone();
     for @q in @peaks {
-        assert(s.blocked(q, true) && s.blocked(q, false));
         assert(q.0 <= WEST + RIDGE_REACH || q.0 >= EAST - RIDGE_REACH);
+        if q.0 != WEST && q.0 != EAST {
+            assert(s.blocked(q, true) && s.blocked(q, false));
+        }
     }
-    if s.b.coast() != OCEAN {
-        // The ridges meet the map boundary continuously. Both approaches
-        // stay open even for the largest incoming frigate.
-        for y in [NORTH + 85, SOUTH - 85] {
-            assert(!screened(@peaks, Pos(WEST, y), Pos(EAST, y), 47));
+    // Keep both deployment lanes open between the surveyed banks.
+    for y in [NORTH + 85, SOUTH - 85] {
+        assert(!screened(@peaks, Pos(0, y), Pos(1600, y), 47));
+        for e in @s.foes {
+            if e.pos.1 == y { assert(!screened(@peaks, e.pos, e.pos, e.r)); }
         }
-        for k in 0..=32 {
-            let y = 35 * k;
-            assert(s.blocked(Pos(WEST + 20, y), false));
-            assert(s.blocked(Pos(EAST - 20, y), false));
+    }
+    if s.b.coast() == 0 {
+        // Both Reef slopes continue into the corners.
+        for y in [NORTH + 20, SOUTH - 20] {
+            assert(s.blocked(Pos(WEST + 190, y), false));
+            assert(s.blocked(Pos(EAST - 150, y), false));
         }
+    }
+    if s.b.coast() == 1 {
+        // The west face runs the whole way down. To the east there
+        // is open water in the north and a rocky bank in the south.
+        assert(s.blocked(Pos(WEST + 215, SOUTH - 85), false));
+        assert(!s.blocked(Pos(EAST - 60, NORTH + 85), false));
+        assert(s.blocked(Pos(EAST - 100, SOUTH - 85), false));
     }
     // No solid may interrupt even the edge of an interaction circle.
     for j in 0..3 {
@@ -246,10 +257,12 @@ fn flight_inputs(craft: i32) {
         s.fly(0);
     }
     assert(s.pilots[0].h.x == 912 && s.pilots[0].h.dash == 48);
-    // A simultaneous Q launches on this step and suppresses the primary.
+    // A simultaneous Q takes priority through wind-up, salvo and recovery.
     s.pilots[0].input.value = CAST | SHOOT;
     s.fly(0);
     s.pilots[0].input.value = SHOOT;
+    assert(s.bolts.is_empty());
+    for _ in 0..h.special_windup() + h.volley_ticks() { s.fly(0); }
     assert(s.bolts.len() == [9, 1, 8][craft as usize]);
     assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
     assert(s.pilots[0].h.charge == 0);
@@ -264,7 +277,9 @@ fn flight_inputs(craft: i32) {
         }
     }
     s.bolts.clear();
-    s.pilots[0].cooldown = 0;
+    s.pilots[0].input.value = 0;
+    for _ in 0..h.recovery() / 100 { s.fly(0); }
+    s.pilots[0].input.value = SHOOT;
     if craft == 0 {
         for _ in 0..20 {
             s.fly(0);

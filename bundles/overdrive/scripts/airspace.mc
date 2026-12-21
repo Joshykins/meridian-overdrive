@@ -175,12 +175,7 @@ extend Deck {
         let [x, y] = COORDS[coast];
         // Uniform scale for the surveyed ground, all models and the camera.
         // The Strait basin stays below sea level across the entire arena.
-        let unit = match coast {
-            2..=5 => 0.4,
-            8 => 0.24,
-            9 | OCEAN => 0.28,
-            _ => 0.32,
-        };
+        let unit = UNIT_CM[coast] as f32 / 100.;
         let plane = water + 4.;
         let clearance = [
             152., 164., 192., 192., 208., 216., 168., 168., 20., 80., 16., 60., 76.,
@@ -222,15 +217,9 @@ extend Deck {
         let mut surface = 0;
         for v in @self.objects {
             if v.kind == 15 && v.r == 0 { continue; }
-            let mut q = at(Vec2::new(v.x as f32, v.y as f32));
+            let q = at(Vec2::new(v.x as f32, v.y as f32));
             if matches(v.kind, 34 | 15 | GROVE) {
-                let mut radius = unit * v.r as f32;
-                if v.kind == 15 {
-                    // Seat the summit behind its spur. The 24 footprints
-                    // each cost at most 13² samples on the 8 m grid.
-                    radius = (unit * (57. + v.r as f32 * 0.37)).min(48.);
-                    q.x += if v.x < (WEST + EAST) / 2 { -radius } else { radius };
-                }
+                let radius = unit * v.r as f32;
                 if q.min_element() < radius || (size - q).min_element() < radius {
                     continue;
                 }
@@ -244,17 +233,17 @@ extend Deck {
                 if v.kind == GROVE {
                     grove(~scenery, q, level, radius, self.map.region);
                 } else if v.kind == 15 && self.peaks_available {
-                    // Vary the crest above the existing terrain. Limit its
-                    // elevation even on successive flights over the same coast.
+                    // Keep the crest lower than its footprint radius. Tall,
+                    // narrow peaks cast long triangular shadows across the rail.
                     let fold = (v.y as f32 * 0.017 + v.x as f32 * 0.033).sin();
-                    let rise = radius * (1.88 + 0.72 * fold);
+                    let rise = radius * (0.14 + 0.06 * fold);
                     let height = (level + rise).min(water + clearance + 66.);
                     summits.push(canvas::Peak { center: q, radius, height });
                 } else if edits.len() < 32 {
                     // Retain visible cover on hosts predating Request::Peaks.
                     let peak = v.kind == 15;
                     let half = Vec2::splat(if peak { radius * 0.52 } else { radius.min(36.) });
-                    let height = level + if peak { radius * 0.86 } else { 0. };
+                    let height = level + if peak { radius * 0.14 } else { 0. };
                     edits.push(canvas::Plateau { min: q - half, max: q + half, height });
                 }
                 continue;
@@ -489,8 +478,9 @@ extend Deck {
         let hi = at(EAST, SOUTH);
         let pilot = at(h.x, h.y);
         let t = if self.reduced_motion { 0. } else { ui.time };
-        perimeter(ui, lo, hi, pilot);
         ridgelines(ui, @self.objects, lo, hi, z, pilot, t);
+        perimeter(ui, lo, hi, pilot);
+        self.beam_warnings(ui, lo.y, hi.y);
         for v in @self.objects {
             if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
@@ -762,15 +752,24 @@ extend Deck {
             );
         }
         let bar = Rect::new(cx - center * 0.5, y + 15., center, 55.);
-        for (j, (key, name, t, total)) in
-            [("SPACE", "Dash", h.dash, 54), ("Q", "Special", h.special / 100, 330)]
-                .into_iter()
-                .enumerate()
-        {
+        let phase = if h.windup > 0 { "Wind-up" } else if h.volley > 0 { "Volley" }
+            else if h.special > 0 { "Recover" } else { "Ready" };
+        let cycle = (h.special_windup() + h.volley_ticks()) * 100 + h.recovery();
+        let left = if h.windup > 0 {
+            (h.windup + h.volley_ticks()) * 100 + h.recovery()
+        } else if h.volley > 0 {
+            h.volley * 100 + h.recovery()
+        } else {
+            h.special
+        };
+        let dash = if h.dash == 0 { "Ready".to_owned() } else { format("{:.1}s", h.dash as f32 / 30.) };
+        for (j, (key, name, t, total, value)) in [
+            ("SPACE", "Dash", h.dash, 54, dash),
+            ("Q", "Special", left, cycle, phase.to_owned()),
+        ].into_iter().enumerate() {
             let r = bar.grid(2, 1, j, 9.);
             let tint = if t == 0 { BLUE } else { GOLD };
             ui.fill_cut(r, 9., rgb(DARK, 0.96));
-            let value = if t == 0 { "Ready".to_owned() } else { format("{:.1}s", t as f32 / 30.) };
             ui.label_fit(
                 r.x + r.w * 0.5,
                 r.y + 22.,

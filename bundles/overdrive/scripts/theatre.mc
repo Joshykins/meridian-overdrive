@@ -2,6 +2,9 @@
 // Health and damage use hundredths. Grades occupy the high nibble of each card.
 import root::catalog::*;
 const RATE: i32 = 30;
+const LANCE_LOCK: i32 = 67;
+const LANCE_TICKS: i32 = 22;
+const LANCE_RADIUS: i32 = 22;
 // A surveyed 160-point lot fits ten native 1×1 wall tiles.
 const WALL_TILE: i32 = 16;
 fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
@@ -9,16 +12,8 @@ fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
     let left = if index > 0 { 16 } else { joins & 16 };
     right | left
 }
-// Keep the surveyed lots in place. The outer belt is open flanking airspace.
-const RIDGE_REACH: i32 = 324;
-const RIDGE_CRESTS: usize = 12;
-// Two wall anchors and two shoulders between each pair of crests.
-const RIDGE_POINTS: usize = 3 * RIDGE_CRESTS;
+include skyline;
 const PILOT_CLEARANCE: i32 = 14;
-const WEST: i32 = -400;
-const EAST: i32 = 2000;
-const NORTH: i32 = -400;
-const SOUTH: i32 = 1520;
 const HANGAR: i32 = 180;
 const LOG: i32 = 181;
 const MAP: i32 = 182;
@@ -212,6 +207,9 @@ record PilotLog {
     max: i32,
     craft: i32,
     dash: i32,
+    // Q has one active phase at a time. Recovery uses hundredths of a tick.
+    windup: i32,
+    volley: i32,
     special: i32,
     charge: i32,
     vent: i32,
@@ -237,6 +235,19 @@ record PilotLog {
     cards: [[u8; 15]; 12],
 }
 extend PilotLog {
+    query special_windup() -> i32 {
+        [8, 11, 6][self.craft as usize]
+    }
+    query volley_ticks() -> i32 {
+        // Pilum fires one pair every two ticks, starting on release.
+        if self.craft != 2 { 0 } else if self.fitted(2) { 10 } else { 6 }
+    }
+    query recovery() -> i32 {
+        [12, 15, 14][self.craft as usize] * 100
+    }
+    query special_ready() -> bool {
+        self.windup == 0 && self.volley == 0 && self.special == 0
+    }
     query sweet_spot() -> i32 {
         if self.fitted(1) { 13 } else { 20 }
     }
@@ -378,15 +389,6 @@ const COAST: [[literal; 5]; 13] = [
     [".........."; 5],
     AIRFIELD,
     AIRFIELD,
-];
-const COORDS: [[i32; 2]; 13] = [
-    [800, 1200], [800, 2360],
-    [1600, 6704], [1600, 7240],
-    [2400, 10512], [2400, 11176],
-    [800, 2656], [800, 2928],
-    [3200, 13488], [3200, 13488],
-    [2184, 1472],
-    [1600, 5360], [2400, 9400],
 ];
 extend Brief {
     query coast() -> usize {

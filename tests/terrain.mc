@@ -55,7 +55,7 @@ fn terrain_checks() {
     assert(s.peaks.iter().all(|@q| !approach(q)));
     assert(s.peaks.len() == 2 * RIDGE_POINTS);
     for slope in s.peaks.chunks(RIDGE_POINTS) {
-        assert(slope[0].0 == slope[RIDGE_POINTS - 1].0);
+        assert(slope[0].1 == NORTH && slope[RIDGE_POINTS - 1].1 == SOUTH);
         for pair in slope.windows(2) {
             assert(pair[1].1 > pair[0].1);
         }

@@ -106,55 +106,84 @@ fn ridgelines(ui: ~Ui, objects: @[Glyph], lo: Vec2, hi: Vec2, zoom: f32, pilot: 
         let reach = pixel + side * (RIDGE_REACH as f32 + radius) * zoom;
         if pixel.min(reach) > ui.size.x + 40. || pixel.max(reach) < -40. { continue; }
         let slope = objects.iter()
-            .filter(|v| v.kind == 15 && (v.x - edge).abs() < (EAST - WEST) / 2)
+            .filter(|v| v.kind == 15 && v.r == 0 && (v.x - edge).abs() < (EAST - WEST) / 2)
             .map(|v| Vec2::new((v.x - edge) as f32 * side, v.y as f32))
             .collect::<List<_>>();
-        if slope.is_empty() { continue; }
-        let top = slope[0].y - radius;
-        let bottom = slope[slope.len() - 1].y + radius;
-        let steps = ((bottom - top) / 2.).ceil() as usize;
-        let step = (bottom - top) / steps as f32;
-        let mut depths = list[0f32; steps + 1];
-        for @a in @slope {
-            let first = ((a.y - radius - top) / step).ceil() as usize;
-            let last = (((a.y + radius - top) / step) as usize).min(steps);
-            for j in first..=last {
-                let dy = top + j as f32 * step - a.y;
-                let dx = (radius * radius - dy * dy).max(0.).sqrt();
-                depths[j] = depths[j].max(a.x + dx);
+        // A wall can border water between two stretches of rock. Break
+        // the line there and end it on the red perimeter at either end.
+        let mut start = 0;
+        for j in 1..=slope.len() {
+            if j < slope.len() && (slope[j - 1].x > 0. || slope[j].x > 0.) { continue; }
+            if j > start + 1 {
+                ridge_section(ui, @slope[start..j], Vec2::new(pixel, lo.y), side, zoom, pilot, time);
             }
+            start = j;
         }
-        for pair in slope.windows(2) {
-            let delta = pair[1] - pair[0];
-            let a = pair[0] - delta.normalize().perp() * radius;
-            let first = ((a.y - top) / step).ceil() as usize;
-            let last = ((a.y + delta.y - top) / step) as usize;
-            for j in first..=last {
-                let dy = top + j as f32 * step - a.y;
-                depths[j] = depths[j].max(a.x + delta.x * dy / delta.y);
-            }
+    }
+}
+fn ridge_section(ui: ~Ui, slope: @[Vec2], origin: Vec2, side: f32, zoom: f32, pilot: Vec2, time: f32) {
+    let radius = PILOT_CLEARANCE as f32;
+    let top = (slope[0].y - radius).max(NORTH as f32);
+    let bottom = (slope[slope.len() - 1].y + radius).min(SOUTH as f32);
+    let steps = ((bottom - top) / 2.).ceil() as usize;
+    let step = (bottom - top) / steps as f32;
+    let mut depths = list[0f32; steps + 1];
+    for @a in slope {
+        let first = ((a.y - radius - top) / step).ceil() as usize;
+        let last = (((a.y + radius - top) / step) as usize).min(steps);
+        for j in first..=last {
+            let dy = top + j as f32 * step - a.y;
+            let dx = (radius * radius - dy * dy).max(0.).sqrt();
+            depths[j] = depths[j].max(a.x + dx);
         }
-        // Retain the fine samples at corners. Along straight faces one
-        // in three is enough for the glow, ticks and ship clearance.
-        let mut line = List::new();
-        for (j, @depth) in depths.iter().enumerate() {
-            if j % 3 != 0 && j < steps
-                && (depths[j - 1] + depths[j + 1] - 2. * depth).abs() < 0.001
-            {
-                continue;
-            }
-            line.push(Vec2::new(
-                pixel + side * depth * zoom,
-                lo.y + (top + j as f32 * step - NORTH as f32) * zoom,
-            ));
+    }
+    for pair in slope.windows(2) {
+        let delta = pair[1] - pair[0];
+        let a = pair[0] - delta.normalize().perp() * radius;
+        let first = ((a.y - top) / step).ceil() as usize;
+        let last = (((a.y + delta.y - top) / step) as usize).min(steps);
+        for j in first..=last {
+            let dy = top + j as f32 * step - a.y;
+            depths[j] = depths[j].max(a.x + delta.x * dy / delta.y);
         }
-        ridge_warning(ui, @line, side, zoom, pilot, time);
+    }
+    // Retain the fine samples at corners. Along straight faces one
+    // in three is enough for the glow, ticks and ship clearance.
+    let mut line = List::new();
+    for (j, @depth) in depths.iter().enumerate() {
+        if j % 3 != 0 && j < steps
+            && (depths[j - 1] + depths[j + 1] - 2. * depth).abs() < 0.001
+        {
+            continue;
+        }
+        line.push(Vec2::new(
+            origin.x + side * depth * zoom,
+            origin.y + (top + j as f32 * step - NORTH as f32) * zoom,
+        ));
+    }
+    ridge_shadow(ui, @line, origin.x);
+    ridge_warning(ui, @line, origin.x, side, zoom, pilot, time);
+}
+
+// Project the restricted ground with the flight contour. The underlying
+// relief is perspective terrain, so its silhouette moves as the camera pans.
+// These adjoining trapezoids keep the dark edge locked to the white line.
+fn ridge_shadow(ui: ~Ui, line: @[Vec2], wall: f32) {
+    let shade = rgb(0x060d18, 0.80);
+    for pair in line.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        if a.y > ui.size.y { break; }
+        if b.y < 0. { continue; }
+        let foot = Vec2::new(wall, a.y);
+        ui.triangle(foot, a, b, shade);
+        ui.triangle(foot, b, Vec2::new(wall, b.y), shade);
     }
 }
 
 // Offset the warning band toward the rock. The thin white line stays on
 // the flight limit even as the camera zooms out to show both flanks.
-fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time: f32) {
+fn ridge_warning(ui: ~Ui, line: @[Vec2], wall: f32, side: f32, zoom: f32, pilot: Vec2, time: f32) {
     let bright = 0xffffff;
     let scale = zoom.clamp(0.43, 1.);
     let mut band = List::new();
@@ -172,28 +201,13 @@ fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time
         rim.push(q - normal * 2.);
         distance = q.distance(pilot).min(distance);
         if (q.y - mid).abs() <= 80. {
-            space = ((q.x - line[0].x) * side).min(space);
+            space = ((q.x - wall) * side).min(space);
         }
     }
     let near = 1. - distance / 180.;
-    // Feather the shadow and bloom in layers. Leave a little more
-    // room for the pilot in each layer, keeping the limit itself intact.
-    for (i, (width, alpha)) in [(72., 0.08), (52., 0.12), (36., 0.19), (25., 0.34)].into_iter().enumerate() {
-        let clear = (26. + i as f32 * 7.) * zoom;
-        let mut start = 0;
-        for j in 0..=line.len() {
-            if j < line.len() && (distance >= clear || line[j].distance(pilot) >= clear) {
-                continue;
-            }
-            if j > start + 1 {
-                ui.polyline(@band[start..j], width * scale, rgb(0x081322, alpha), false);
-                ui.polyline(@line[start..j], (6. + i as f32 * 11.) * scale,
-                    rgb(WHITE, 0.07 + near * 0.035), false);
-            }
-            start = j + 1;
-        }
-    }
-
+    // Keep the halo narrow. A wide stroke along the offset stripe
+    // path would fold over itself at tight corners and cast spikes.
+    ui.polyline(line, 8. * scale, rgb(WHITE, 0.055 + near * 0.025), false);
     // Integrate arc length even offscreen so the moving stripes never
     // restart at the viewport. Every fourth tick stays fixed to the rock.
     let pitch = 21. * scale;
@@ -229,7 +243,7 @@ fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time
     if near > 0. && scale > 0.75 && space > 120.
         && line[0].y < mid - 80. && line[line.len() - 1].y > mid + 80.
     {
-        let q = Vec2::new(line[0].x + side * (space - 64.), mid);
+        let q = Vec2::new(wall + side * (space - 64.), mid);
         ui.fill_cut(Rect::new(q.x - 25., q.y - 20., 50., 40.), 5., rgb(DARK, 0.77));
         for (i, word) in ["NO", "FLY"].into_iter().enumerate() {
             ui.label_centred(q.x, q.y - 9. + 18. * i as f32, pen::CAPTION.tone(bright), word);

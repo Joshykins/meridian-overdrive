@@ -10,13 +10,17 @@ Select a fighter in the hangar. Try any of the three in **Practice**. Choose **U
 | --- | --- | --- |
 | Shrike | Tap for a piercing rail shot. Hold to charge and release in the gold window. | Fire a wide fan of nine flechettes. |
 | Reprisal | Alternate short-range Casimir repeaters. The heavier fifth round pierces. | Knock nearby aircraft away with a radial blast. |
-| Pilum | Send a fixed-width plasma crescent through each foe once. | Launch eight autonomous seekers. |
+| Pilum | Send a fixed-width plasma crescent through each foe once. | Launch eight autonomous seekers in four pairs. |
 
-Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Press **Q** to interrupt an attack or charge and fire the special immediately. Watch the Shrike’s muzzle. The rail flickers gold for six ticks at full power, then falls out of the ideal window. Each fighter has its own engine and weapon colors. Sponsor cores tint the weapons they modify.
+Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Tap **Q** to interrupt an attack or charge and wind up a special. Keep aiming as you fly or dash. Hold **Q** to repeat, or tap in the last four ticks of recovery to queue another special. Your primary can fire again as soon as recovery ends. Watch the Shrike’s muzzle. The rail flickers gold for six ticks at full power, then falls out of the ideal window. Each fighter has its own engine and weapon colors. Sponsor cores tint the weapons they modify.
+
+At 30 ticks per second, Shrike winds up for 8 ticks and recovers for 12. Reprisal takes 11 and 15. Pilum winds up for 6, fires a pair every 2 ticks, then recovers for 14 after the last pair. Recovery bonuses only shorten the final phase.
+
+Enemy lances paint a red path and a target ring. Move clear as the ring fills. The target stays put even if the gun moves. During flagship fights, leave the red strips before the lights on their edges meet at the middle. The entire strip fires at once.
 
 Set **Pressure** in the hangar from 0 to 5. Each step increases enemy hull by 20%, attack pace by 12% and incoming damage by 10% of the baseline. Higher levels also add attackers and denser volleys. The host sets Pressure for the squad. **Esc** opens the flight menu and settings. On clients with the Canvas profiler, **F1** shows performance tools. Solo pauses while you inspect your build or use the menu. Online combat continues.
 
-The red perimeter marks the limit of each 2,400 × 1,920 arena. A white line traces the mountain flight limit on both flanks. Fly along the line to slide around the slope. The diagonal stripes on the mountain side stop moving when you set **Interface motion** to **Reduced**. Mountains and tall towers stop aircraft and fire in both directions. Low and mid-rise buildings provide cover you can fly over. Buildings collapse after two to six hits, opening a path through the wreckage.
+The red perimeter marks the limit of each 2,400 × 1,920 arena. A white line marks the flight limit on both flanks. The dark ground beyond it is off limits. Fly along the line to slide around the slope. The diagonal stripes on the mountain side stop moving when you set **Interface motion** to **Reduced**. Mountains and tall towers stop aircraft and fire in both directions. Low and mid-rise buildings provide cover you can fly over. Buildings collapse after two to six hits, opening a path through the wreckage.
 
 Follow cyan power lines to disable shields. Destroy factories and hangars to interrupt reinforcements. Shoot down homing missiles and keep clear of a generator’s field. Breaking the generator sends a damaging pulse outward. Lure enemies into the wake and dash through it to escape.
 
@@ -65,7 +69,11 @@ The [mode document](bundles/overdrive/mode.ron) sets separate launch and return 
 
 The editable [scripts](bundles/overdrive/scripts) own both guests. The [catalog](bundles/overdrive/scripts/catalog.mc) lists every effect, sponsor and prerequisite. Each gate requires one installed card from each populated group. The shared [protocol](bundles/overdrive/scripts/theatre.mc) contains prices, rank limits and tuning. [Rewards](bundles/overdrive/scripts/rewards.mc) sets card weights and route odds. [Operations](bundles/overdrive/scripts/operation.mc) defines encounter budgets, placement tags, production limits, terrain, timers and patterns. Use [the cockpit](bundles/overdrive/scripts/canvas/cockpit.mc) for input, the camera and session flow. The historical Rust guests and old boon guide are reference material.
 
-The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The region selects a faction. The seed places linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes. [Airspace](bundles/overdrive/scripts/airspace.mc) requests sculpted terrain from Canvas on hosts that advertise peak support. Clients with scene edits but no peak support use stepped relief. Each flank of a land arena has twelve uneven summits. The [ridge generator](bundles/overdrive/scripts/ridges.mc) connects them with angular spurs and cuts. The rock faces block movement and fire all the way back to the map edge. Aircraft need 14 more points of clearance than shots. Both deployment lanes stay open. The naval arena has no ridges. Peaks remain in place through the gate vote. The [boundary overlay](bundles/overdrive/scripts/perimeter.mc) traces the same faces with the aircraft clearance applied, including around sharp tips and across narrow cuts.
+The Skyline locations are surveyed in the shared protocol. Each row of `COAST` describes ten lots, left to right, with the entry and exit lanes kept clear. Use `X` for level foundations, `o` for secondary sites and `.` to reserve water, slopes or woodland. The region selects a faction. The seed places linked military sites and cover. [Districts](bundles/overdrive/scripts/district.mc) set the civilian architecture and street furniture. Ground edits persist until the room changes.
+
+The [Skyline survey](maps/source/ridges.rs) samples both banks from the height map every 40 arena points. A source build with `./build.sh` updates the [shared contour](bundles/overdrive/scripts/relief.mc) from the map and [camera locations](bundles/overdrive/scripts/skyline.mc). A build with precompiled `MERIDIAN_TOOLS` uses that checked-in contour. Regenerate it with a source build after moving an arena or changing the map heights.
+
+The [ridge generator](bundles/overdrive/scripts/ridges.mc) adds seeded spurs along steep banks. [Airspace](bundles/overdrive/scripts/airspace.mc) places the same summits in the terrain. The [white line and shading](bundles/overdrive/scripts/perimeter.mc) follow the aircraft clearance, 14 points beyond the rock. The banks can run right into corners or end at open water. Reinforcements enter between the banks. The naval arena stays clear.
 
 The baked Skyline map uses the editor’s **Streets** and **Biome** layers. The waterfront avenue, freight line and causeways are editable roads. The renderer lays paths, squares and gardens from the surviving town models. To repaint those two map layers from the same [district plans](maps/source/districts.rs), run the following from the game root with a compatible checkout. The generated map preserves heights, props and gameplay markers.
 
@@ -110,7 +118,7 @@ For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/targ
 
 ### Record a playtest
 
-After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour which use 108, and handoff which uses 71031. The boss and fighter clips start directly in their respective rooms.
+After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour (108), handoff (71031) and beams (71032). The boss and fighter clips start directly in their respective rooms.
 
 | Stage | Steps | Expected sequence |
 | --- | ---: | --- |
@@ -121,6 +129,7 @@ After building, run `tests/record.sh` from this checkout. It adds [a scripted pi
 | siege | 555 | Shrike attacks both banks on a Verdict route |
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
+| beams | 132 | Dodge a locked deck lance and three north–south strikes in Resolute’s final phase |
 | duel | 780 | Track Dominion and its moving batteries |
 | resolute | 912 | Check Resolute’s bow gun and swept engine housings in Mesa |
 | eclipse | 1062 | Dodge Eclipse’s Glacier salvos |
@@ -128,7 +137,7 @@ After building, run `tests/record.sh` from this checkout. It adds [a scripted pi
 | leviathan | 1062 | Inspect Leviathan’s broadside in Strait |
 | crownfall | 1230 | Fly through Crownfall’s Caldera barrage |
 
-For the five flagship stages, the practice pilot uses an unmodified Shrike. It dashes when a hostile round comes within a set distance. Use `MERIDIAN_UI_STRIDE=6` and `ffmpeg -framerate 5` for a quick review of each fight. Every simulation step still runs.
+For the five full flagship fights, the practice pilot uses an unmodified Shrike. It dashes when a hostile round comes within a set distance. Use `MERIDIAN_UI_STRIDE=6` and `ffmpeg -framerate 5` for a quick review of each fight. Every simulation step still runs.
 
 From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
 

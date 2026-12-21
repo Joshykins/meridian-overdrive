@@ -17,7 +17,7 @@ extend Sortie {
             p.h.hp = p.h.max;
             p.input.x = 710;
             p.input.y = 160;
-            p.input.value = CONFIRM | if self.t % 61 == 0 {
+            p.input.value = CONFIRM | if self.t % 150 < 75 {
                 CAST
             } else if self.t % 24 < 20 {
                 SHOOT
