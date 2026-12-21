@@ -480,14 +480,15 @@ extend Deck {
         let at = |x, y| self.point(x, y, size);
         let lo = at(WEST, NORTH);
         let hi = at(EAST, SOUTH);
-        perimeter(ui, lo, hi, at(h.x, h.y));
-        ridgelines(ui, @self.objects, lo, hi, z);
+        let pilot = at(h.x, h.y);
+        let t = if self.reduced_motion { 0. } else { ui.time };
+        perimeter(ui, lo, hi, pilot);
+        ridgelines(ui, @self.objects, lo, hi, z, pilot, t);
         for v in @self.objects {
             if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
             let col = rgb(v.tint, 0.98);
-            let t = if self.reduced_motion { 0. } else { ui.time };
             if foe(v.kind) {
                 status_fx(ui, q, r.min(48. * z), *v, t);
             }

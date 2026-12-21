@@ -208,7 +208,7 @@ extend Sortie {
         };
         let q = pos.go(if dash { p.direction } else { dir }, speed);
         let q = Pos(q.0.clamp(WEST + 20, EAST - 20), q.1.clamp(NORTH + 20, SOUTH - 20));
-        let slide = self.glide(pos, q, 14, 20);
+        let slide = self.glide(pos, q, PILOT_CLEARANCE, 20);
         self.pilots[i].h.x = slide.0;
         self.pilots[i].h.y = slide.1;
         let p = ~self.pilots[i];

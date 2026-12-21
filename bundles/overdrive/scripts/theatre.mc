@@ -10,6 +10,7 @@ fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
     right | left
 }
 // Keep the surveyed lots in place. The outer belt is open flanking airspace.
+const PILOT_CLEARANCE: i32 = 14;
 const WEST: i32 = -400;
 const EAST: i32 = 2000;
 const NORTH: i32 = -400;

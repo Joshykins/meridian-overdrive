@@ -552,8 +552,8 @@ extend Sortie {
         }
     }
     query blocked(p: Pos, air: bool) -> bool {
-        self.peaks.iter().any(|@(c, r)| p.near(c, r + if air { 14 } else { 0 }))
-            || (air && self.towers.iter().any(|@(c, r)| p.near(c, r + 14)))
+        self.peaks.iter().any(|@(c, r)| p.near(c, r + if air { PILOT_CLEARANCE } else { 0 }))
+            || (air && self.towers.iter().any(|@(c, r)| p.near(c, r + PILOT_CLEARANCE)))
     }
     // Use the tangent on the side closest to the requested heading. Sweep
     // every candidate segment so a dash cannot tunnel through a narrow rim.
