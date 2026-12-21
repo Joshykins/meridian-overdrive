@@ -2,6 +2,9 @@
 // Health and damage use hundredths. Grades occupy the high nibble of each card.
 import root::catalog::*;
 const RATE: i32 = 30;
+const LANCE_LOCK: i32 = 67;
+const LANCE_TICKS: i32 = 22;
+const LANCE_RADIUS: i32 = 22;
 // A surveyed 160-point lot fits ten native 1×1 wall tiles.
 const WALL_TILE: i32 = 16;
 fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {

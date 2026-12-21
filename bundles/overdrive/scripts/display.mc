@@ -50,10 +50,10 @@ extend Sortie {
                 cable.aux = self.foes[k].pos.1;
                 out.push(cable);
             }
-            if e.cd < 18 && e.kind >= 4 && !matches(e.kind, 5 | 13 | 14 | 50 | 56 | 59)
-                && !screened(@self.peaks, e.pos, e.aim, 0)
-            {
-                let mut line = e.pos.glyph(23, e.aim.0, 0xff635f);
+            let volley = e.cd < 18 && e.kind >= 4 && !matches(e.kind, 5 | 13 | 14 | 50 | 56 | 59);
+            if (e.charging || volley) && !screened(@self.peaks, e.pos, e.aim, 0) {
+                let mut line = e.pos.glyph(if e.charging { LANCE_LOCK } else { 23 }, e.aim.0, 0xff635f);
+                line.id = e.cd;
                 line.aux = e.aim.1;
                 out.push(line);
             }
@@ -141,6 +141,7 @@ extend Sortie {
                 },
             );
             v.aux = z.time;
+            v.id = z.age;
             out.push(v);
         }
         // Reserve room for obstacles and live ordnance. Loot can pile up

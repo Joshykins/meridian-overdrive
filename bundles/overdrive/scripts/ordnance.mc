@@ -15,6 +15,22 @@ extend Deck {
         if gain <= 0. || h.hp <= 0 || matches(self.map.phase, DEFEAT | VICTORY) {
             return;
         }
+        // One voice per event and tick, even for a three-lane broadside.
+        // Pan to the nearest locked point, not the moving ship.
+        for (kind, name) in [(LANCE_LOCK, "od_lance_lock"), (62, "od_lance_fire"),
+                             (30, "od_lane_charge"), (48, "od_lane_fire")] {
+            let target = |v: @Glyph| if kind == LANCE_LOCK || kind == 62 { v.r } else { v.x };
+            let cue = self.objects.iter().filter(|v| v.kind == kind && match kind {
+                LANCE_LOCK => v.id == LANCE_TICKS,
+                30 => v.id == 1,
+                _ => true,
+            }).min_by_key(|v| (target(v) - h.x).abs());
+            if let Some(v) = cue {
+                let pan = ((target(v) - h.x) as f32 / 760.).clamp(-0.72, 0.72);
+                let speed = if kind == 30 { 33. / v.aux as f32 } else { 1. };
+                ui.audio.cue(name, gain, pan, speed);
+            }
+        }
         let craft = h.craft as usize;
         let pitch = 0.97 + (self.tick % 7) as f32 * 0.01;
         if h.dash > prev.dash {

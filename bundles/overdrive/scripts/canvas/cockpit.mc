@@ -12,6 +12,7 @@ include district;
 include perimeter;
 include portals;
 include warning;
+include beam_warning;
 include ordnance;
 include airspace;
 const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
@@ -382,7 +383,7 @@ extend Deck {
                 self.feedback(ui, phase, prev, h);
                 let sound = if self.objects.iter().any(|v| v.kind == 24 && v.tint == 0xffdc59) {
                     "od_parry"
-                } else if self.objects.iter().any(|v| (v.kind == 29 || v.kind == 30) && v.aux == 31) {
+                } else if self.objects.iter().any(|v| v.kind == 29 && v.aux == 31) {
                     "od_glance"
                 } else if h.earned > prev.earned {
                     "od_cache"

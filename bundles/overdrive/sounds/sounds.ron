@@ -2,6 +2,36 @@
 // levels here or audition the individual voices in the live sound studio.
 (
     sounds: {
+        // Retime the whole 0.9 s wind-up, including its attack envelope.
+        // 12 * log2(27 / 22) semitones puts the snap just before release.
+        "od_lance_lock": (
+            length: 0.90, volume: 0.39, room: 0.3,
+            layers: [Sound(name: "resolute_turret_charge", pitch: 3.545)],
+        ),
+        // Keep the rail crack up front. Fade the distant thunder before
+        // the next salvo so it can't drown out a new lock.
+        "od_lance_fire": (
+            length: 1.45, volume: 0.85, room: 0.35,
+            layers: [
+                Sound(name: "aster_rail_heavy"),
+                Sound(name: "aster_rail_hit", at: 0.038, gain: 0.28),
+            ],
+            masks: [Volume([(0., 1.), (0.38, 1.), (0.95, 0.38), (1.45, 0.)])],
+        ),
+        // The closing banks of spinal_rail_charge, 1.89–3.29 s at native
+        // pitch. The last slam lands just before the 1.1 s lane strike.
+        "od_lane_charge": (
+            length: 1.4, volume: 0.48, room: 0.,
+            layers: [Sample(file: "od-spinal-bank.wav")],
+        ),
+        "od_lane_fire": (
+            length: 2.1, volume: 0.70, room: 0.55,
+            layers: [
+                Sound(name: "spinal_rail_fire"),
+                Sound(name: "spinal_rail_ground", at: 0.062, gain: 0.32),
+            ],
+            masks: [Volume([(0., 1.), (0.34, 1.), (1.1, 0.42), (2.1, 0.)])],
+        ),
         "od_hull_hit": (
             length: 0.65, volume: 0.88, room: 0.15,
             layers: [
