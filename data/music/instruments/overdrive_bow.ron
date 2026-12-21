@@ -1,0 +1,16 @@
+// Bowed ensemble. Dark under held notes, with a slow swell into the upper partials.
+Synth((
+    oscs: [
+        (wave: Saw, gain: 0.52, unison: 3, detune: 9.0, width: 0.89),
+        (wave: Triangle, gain: 0.34, unison: 2, detune: 5.0, width: 0.63, fine: 3.0),
+        (wave: Noise, gain: 0.032),
+    ],
+    filter: (cutoff: 568.0, resonance: 0.16, keytrack: 0.58, velocity: 0.64, env: 1.17),
+    amp: (a: 0.146, d: 0.75, s: 0.78, r: 0.73),
+    mod_env: (a: 0.44, d: 1.6, s: 0.32, r: 0.38),
+    lfos: [
+        (to: Pitch, rate: 4.77, amount: 0.074, delay: 0.52),
+        (to: Cutoff, rate: 0.21, amount: 0.39),
+    ],
+    velocity: 0.86, voices: 9,
+))

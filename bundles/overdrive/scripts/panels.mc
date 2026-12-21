@@ -40,8 +40,31 @@ fn button(ui: ~Ui, n: usize, r: Rect, label: @str, on: bool) -> bool {
     )
 }
 fn prose(ui: ~Ui, r: Rect, s: @str, color: u32) {
-    for (j, line) in ui.wrap(type_scale::BODY, s, r.w).iter().take((r.h / 21.) as usize).enumerate() {
-        ui.label(r.x, r.y + 10. + 21. * j as f32, pen::BODY.tone(color), line);
+    // Wrap using the heavier face, then let the host advance each run.
+    // The value returned by label is the exact x coordinate after the text.
+    for (j, line) in ui.wrap(type_scale::VALUE, s, r.w).iter().take((r.h / 21.) as usize).enumerate() {
+        let mut x = r.x;
+        let mut plain = String::new();
+        let y = r.y + 10. + 21. * j as f32;
+        for word in line.split_inclusive(' ') {
+            let key = word.trim().trim_matches(|c: char| !c.is_alphabetic()).to_ascii_lowercase();
+            if matches(key.as_str(),
+                "barrier" | "exposed" | "static" | "burn" | "burning" | "fuse" | "fuses"
+                | "mark" | "marked" | "cut" | "line" | "cadence" | "redline" | "ground"
+                | "rod" | "shard" | "shards" | "gravity" | "well" | "wells" | "patch"
+                | "patches" | "crit" | "crits" | "critical" | "attack" | "special"
+                | "dash" | "drone" | "drone's" | "drag" | "field" | "close" | "pass"
+            ) {
+                if !plain.is_empty() {
+                    x = ui.label(x, y, pen::BODY.tone(color), @plain);
+                    plain.clear();
+                }
+                x = ui.label(x, y, pen::VALUE.tone(GOLD), word);
+            } else {
+                plain.push_str(word);
+            }
+        }
+        if !plain.is_empty() { ui.label(x, y, pen::BODY.tone(color), @plain); }
     }
 }
 fn slot(c: usize) -> literal {
@@ -141,36 +164,47 @@ extend Deck {
     }
 
     update hangar(ui: ~Ui, out: ~Output) -> Result<(), String> {
-        let r = self.panel(ui, 1, 1120., 740.);
-        let wide = r.w * 0.52;
-        let left = Rect::new(r.x, r.y + 78., wide - 28., r.h - 165.);
+        let r = self.panel(ui, 1, 1190., 802.);
+        let wide = r.w * 0.53;
+        let left = Rect::new(r.x, r.y + 88., wide - 28., r.h - 245.);
         let right = Rect::new(r.x + wide, left.y, r.w - wide, left.h);
-        ui.label(r.x, r.y + 19., pen::TITLE, "OVERDRIVE   /   02");
+        let hue = FLAME[self.selected];
+        banner(ui, Rect::new(r.x, r.y, r.w, 70.), self.selected * 3);
+        ui.label(r.x + 16., r.y + 21., pen::TITLE, "OVERDRIVE");
+        ui.label(r.x + 220., r.y + 21., pen::OVERLINE.tone(hue), "FLIGHT DECK");
         wallet(ui, Rect::new(r.right() - 191., r.y, 191., 38.), 14, @format("{} Salvage", self.career.salvage));
         let fleet = self.career.fleet;
         ui.label(
-            r.x,
-            r.y + 52.,
+            r.x + 16.,
+            r.y + 51.,
             pen::BODY_DIM,
             if fleet == 0 {
                 "Practice with any fighter. Your first unlock is free."
             } else {
-                "Flight deck    /    Permanent upgrades carry across your fleet."
+                "Select an aircraft   ·   Permanent upgrades apply to your fleet."
             },
         );
         for j in 0..3 {
             let area = left.grid(1, 3, j, 10.);
             let hot = self.selected == j;
-            ui.fill_cut(area, 9., rgb(if hot { 0x19445b } else { 0x0e2539 }, 0.96));
-            ui.unit_showcase(
-                j,
-                FRAMES[j],
-                Rect::new(area.x, area.y, area.w * 0.36, area.h),
-                ui.time * 0.28,
-            );
+            let c = FLAME[j];
+            let port = Rect::new(area.x + 3., area.y + 3., area.w * 0.34, area.h - 6.);
+            ui.fill_cut(area, 12., rgb(if hot { c } else { 0x37526a }, if hot { 0.75 } else { 0.78 }));
+            ui.fill_cut(area.inset(2.), 11., rgb(0x08172a, 1.));
+            engraving(ui, port.inset(4.), j * 3, hot);
+            ui.gradient_h(area.inset(7.), rgb(c, if hot { 0.25 } else { 0.074 }), rgb(c, 0.));
+            let d = port.w.min(port.h * 1.18);
+            let bay = Rect::new(port.x + (port.w - d) * 0.5, port.mid_y() - d * 0.5, d, d);
+            ui.unit_showcase(j, FRAMES[j], bay,
+                -0.7 + if self.reduced_motion { 0. } else { 0.34 * (ui.time * 0.58 + j as f32).sin() });
+            ui.bevel(area, 12., if hot { 0.8 } else { 0.25 });
+            if hot { ui.brackets(area, 14., rgb(c, 1.)); }
+            if ui.interact(id("airframe", j), port, true).clicked { self.selected = j; }
             let x = area.x + area.w * 0.37;
             let w = area.right() - x - 12.;
-            ui.label(x, area.y + area.h * 0.2, pen::ITEM.tone(if hot { BLUE } else { WHITE }), NAMES[j]);
+            ui.label(x, area.y + area.h * 0.2, pen::ITEM.tone(if hot { c } else { WHITE }), NAMES[j]);
+            ui.label_right(area.right() - 16., area.y + area.h * 0.2, pen::OVERLINE.tone(c),
+                ["ARC", "EDICT", "REGENCY"][j]);
             ui.label_fit_left(x, area.y + area.h * 0.41, w, pen::BODY_TEXT, KITS[j]);
             let owned = self.career.unlocked(j);
             let priced = hot && !owned && fleet != 0;
@@ -183,7 +217,7 @@ extend Deck {
                 j,
                 Rect::new(btn.x, btn.y, if priced { w - 81. } else { w }, btn.h),
                 if owned {
-                    "Select"
+                    if hot { "Equipped" } else { "Select" }
                 } else if !hot {
                     "Inspect"
                 } else if fleet == 0 {
@@ -205,6 +239,12 @@ extend Deck {
         for j in 0..6 {
             let area = right.grid(1, 6, j, 5.);
             let n = self.career.ranks[j];
+            ui.gradient_h(area, rgb(hue, 0.056), rgb(hue, 0.));
+            let stride = area.w * 0.57 / LIMITS[j] as f32;
+            for level in 0..LIMITS[j] {
+                ui.hline(area.x + stride * level as f32, area.bottom() - 5., stride - 3.,
+                    rgb(if level < n { hue } else { 0x385068 }, 0.95));
+            }
             let cost = self.career.price(3 + j);
             ui.label_fit_left(
                 area.x,
@@ -234,6 +274,18 @@ extend Deck {
             }
             ui.hline(area.x, area.bottom(), area.w, rgb(BLUE, 0.14));
         }
+        let rail = Rect::new(r.x, r.bottom() - 143., r.w, 62.);
+        ui.fill_cut(rail, 9., rgb(0x101f31, 0.98));
+        foil(ui, rail.inset(5.), GOLD, 0.062);
+        let step = ui.stepper(id("pressure", 0),
+            Rect::new(rail.x + 8., rail.y + 9., 215., 44.),
+            @format("Pressure   {}/{}", self.pressure, MAX_PRESSURE), rgb(GOLD, 1.), true);
+        self.pressure = (self.pressure + step).clamp(0, MAX_PRESSURE);
+        let p = self.pressure;
+        ui.label_fit_left(rail.x + 242., rail.y + 20., rail.w - 260., pen::VALUE.tone(GOLD),
+            @format("Enemy hull  +{}%      Fire rate  +{}%      Damage  +{}%", 20 * p, 12 * p, 10 * p));
+        ui.label_fit_left(rail.x + 242., rail.y + 43., rail.w - 260., pen::BODY_TEXT,
+            "Raise pressure for larger formations and denser volleys. The host sets it for the squad.");
         let bar = Rect::new(r.x, r.bottom() - 46., r.w, 46.);
         let owned = self.career.unlocked(self.selected);
         if button(ui, 18, bar.grid(4, 1, 0, 10.), "Back", true) || ui.input.key(Key::Escape) {
@@ -282,7 +334,7 @@ extend Deck {
                 match k {
                     0 => self.selected = (self.selected + 1) % 3,
                     1 => self.mission = (self.mission + 1) % 10,
-                    2 => self.room = [0, 8, 15, 23][(self.map.region as usize + 1) % 4],
+                    2 => self.room = (self.map.region + 1) % 5 * 6,
                     3 => self.threat = if self.threat >= 175 { 50 } else { self.threat + 25 },
                     4 => self.pace = if self.pace >= 175 { 50 } else { self.pace + 25 },
                     5 => self.reroll(),
@@ -351,9 +403,17 @@ extend Deck {
                 a.y += 19. * (1. - t).powi(3);
             }
             self.offer_card(ui, h, j, a, false);
+            if h.calibrating() && h.offers[j] >= 0
+                && (ui.input.key([Key::Digit1, Key::Digit2, Key::Digit3][j])
+                    || ui.interact(id("fit-kit", j), a, true).clicked)
+            {
+                self.action = j as i64 + 1;
+            }
         }
-        let hint = if kind == 17 {
-            "Fly to a stand and press E to buy. Fly to a gate to leave the Market."
+        let hint = if kind == 10 {
+            "Select a card or press 1, 2 or 3 to calibrate it."
+        } else if kind == 17 {
+            "Fly to a stand and press E to inspect. Press E again to buy."
         } else {
             "Fly to your choice and press E to confirm. Hold Tab for the flight log."
         };
@@ -414,15 +474,10 @@ extend Deck {
                 ][j],
                 WHITE,
             );
-            ok = h.shop & (2 << j) == 0 && h.credits >= cost;
+            let reason = h.market_block(j);
+            ok = reason.is_empty();
             wallet(ui, Rect::new(x, a.bottom() - 103., w, 32.), 9, @format("{} Credits", cost));
-            label = if h.shop & (2 << j) != 0 {
-                "Sold".into()
-            } else if ok {
-                "Buy".into()
-            } else {
-                "Insufficient Credits".into()
-            };
+            label = if ok { "Buy".into() } else { reason.into() };
         } else if kind == 11 {
             ui.unit_showcase(
                 index,
@@ -501,7 +556,9 @@ extend Deck {
         if hot {
             ui.brackets(a, 18., rgb(tint, 1.));
         }
-        if !nearby {
+        if !nearby && kind == 10 {
+            label = format("{}   /   {label}", j + 1);
+        } else if !nearby {
             label = format("{}   /   {label}", ["Left", "Centre", "Right"][j]);
         } else if ok {
             label = format("E   /   {label}");
@@ -550,9 +607,25 @@ extend Deck {
         banner(ui, Rect::new(r.x, r.y, r.w, 46.), s);
         crest(ui, s, Vec2::new(r.x + 25., r.y + 21.), 43., 1.);
         ui.label(r.x + 59., r.y + 21., pen::TITLE, "Flight log");
-        ui.label(r.x + 217., r.y + 21., pen::OVERLINE.tone(PAINT[s]), "BOON COLLECTION");
+        let tabs = Rect::new(r.x + 215., r.y + 2., (r.w - 535.).clamp(240., 342.), 38.);
+        for n in 0..2 {
+            let rect = tabs.grid(2, 1, n, 7.);
+            let active = self.overview == (n == 0);
+            ui.fill_cut(rect, 7., rgb(BLUE, if active { 0.22 } else { 0.054 }));
+            ui.label_fit(rect.x + rect.w * 0.5, rect.mid_y(), rect.w - 8.,
+                pen::VALUE.tone(if active { BLUE } else { WHITE }), ["Stats & route", "Boon collection"][n]);
+            if ui.interact(id("flight-log", n), rect, true).clicked
+                || ui.input.key([Key::Digit1, Key::Digit2][n])
+            {
+                self.overview = n == 0;
+            }
+        }
         ui.label_right(r.right() - 157., r.y + 21., pen::OVERLINE.tone(GOLD), @format("{own} INSTALLED"));
         wallet(ui, Rect::new(r.right() - 142., r.y + 4., 142., 33.), 9, @format("{} Credits", h.credits));
+        if self.overview {
+            self.summary(ui, Rect::new(r.x, r.y + 57., r.w, r.h - 57.), h);
+            return;
+        }
         let slots = Rect::new(r.x, r.y + 52., r.w, 48.);
         for n in 0..4 {
             let rect = slots.grid(4, 1, n, 8.);
@@ -691,6 +764,9 @@ extend Deck {
                     ui.fill_cut(Rect::new(center.x - 6., center.y - 1., 12., 8.), 2., rgb(tint, 0.84));
                     ui.dot(center + Vec2::Y * 2., 1.6, rgb(DARK, 0.99));
                 }
+                if ready {
+                    ui.vline(a.x + 1., a.y + 4., a.h - 8., rgb(tint, 1.));
+                }
                 if j == 4 {
                     let [a0, b0] = CARDS[c].owners;
                     let partner = if s == a0 { b0 } else { a0 };
@@ -731,12 +807,21 @@ extend Deck {
         } else if let Some(c) = h.occupant(k) {
             format("{} slot filled   ·   {}", slot(k), CARDS[c].name)
         } else if h.eligible(k) {
-            "Eligible for offers".into()
+            "Available now   /   Can appear in offers".into()
         } else {
-            "Locked".into()
+            "Locked   /   Prerequisites needed".into()
         };
         ui.label_fit_left(x, y + 72., w, pen::VALUE.tone(if h.has(k) { GOLD } else { tint }), @state);
-        if h.has(k) && tunable(k) && h.boost(k) > 0 {
+        if !h.has(k) && !h.eligible(k) && h.occupant(k).is_none() {
+            // List only the unsatisfied groups. Every group needs one card.
+            let missing = card.groups.iter().filter(|g| {
+                g[0] != 255 && g.iter().all(|@v| v == 255 || !h.has(v as usize))
+            }).map(|g| {
+                g.iter().filter(|v| **v != 255).map(|v| CARDS[*v as usize].name)
+                    .collect::<List<_>>().join(" or ")
+            }).collect::<List<_>>().join("   +   ");
+            prose(ui, Rect::new(x, y + 91., w, 84.), @missing, GOLD);
+        } else if h.has(k) && tunable(k) && h.boost(k) > 0 {
             let (name, value) = effect_value(k, h.boost(k));
             ui.label_fit_left(x, y + 96., w, pen::VALUE.tone(IMPROVED), @format("{name}    {value}"));
             prose(ui, Rect::new(x, y + 111., w, 63.), @format("Base  /  {}", card.text), WHITE);
@@ -746,7 +831,10 @@ extend Deck {
         let end = grid.bottom() - y;
         if end > 187. {
             ui.hline(x, y + 175., w, rgb(tint, 0.22));
-            if !card.gate.is_empty() {
+            if !h.has(k) && !h.eligible(k) && h.occupant(k).is_none() {
+                ui.label(x, y + 196., pen::CAPTION.tone(GOLD), "Effect");
+                prose(ui, Rect::new(x, y + 218., w, (end - 218.).max(0.)), card.text, WHITE);
+            } else if !card.gate.is_empty() {
                 ui.label(x, y + 196., pen::CAPTION.tone(GOLD), "Requires");
                 prose(ui, Rect::new(x, y + 218., w, (end - 218.).max(0.)), card.gate, WHITE);
             } else {

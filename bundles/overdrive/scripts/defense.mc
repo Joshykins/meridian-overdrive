@@ -1,53 +1,38 @@
 extend Sortie {
-    update graze(i: usize, source: usize, slow: bool) {
+    update close_pass(i: usize, target: usize) {
         let p = ~self.pilots[i];
         let h = p.h;
         self.fx.push(p.pos().glyph(24, 32, 0x93ffdd));
-        if h.barrier > 0 && h.dome == 0 && p.restart == 0 && h.has(HOT_RESTART) {
-            p.h.barrier = (h.barrier - h.stat(HOT_RESTART, 15, 3)).max(0);
-            p.restart = 8;
-        }
-        if !h.has(CLOSE_PASS) {
-            return;
-        }
-        p.h.dash = (h.dash - h.stat(CLOSE_PASS, 8, 2)).max(0);
+        let factor = if h.has(PACESETTER) && p.speed() { 2 } else { 1 };
+        p.h.dash = (h.dash - factor * h.stat(CLOSE_PASS, 8, 2)).max(0);
         p.h.special = (h.special - h.stat(QUICK_DRAW, 900, 150)).max(0);
-        if h.has(PACESETTER) {
-            p.drive = 45;
-        }
-        if p.graze_time == 0 {
-            p.graze = 0;
-            p.graze_time = 60;
-        }
-        p.graze += 1;
-        if p.graze % 3 == 0 && p.safe == 0 {
+        if p.safe == 0 && (h.has(SAFE_LANE) || h.has(BREAKAWAY)) {
             if h.has(SAFE_LANE) {
-                p.h.guard = 12;
-                p.safe = 120;
+                p.h.guard = p.h.guard.max(12);
             }
-            if h.has(BREAKAWAY) && p.speed() {
+            if h.has(BREAKAWAY) {
                 p.h.dash = 0;
                 p.h.special = 0;
-                p.safe = 120;
             }
+            p.safe = 120;
         }
-        if h.has(ROLLING_THUNDER) && p.rod == 0 && p.speed() {
+        if h.has(ROLLING_THUNDER) {
             p.stock();
-            p.rod = 15;
         }
         if h.has(HOT_PURSUIT) {
-            self.foes[source].marks[i].tag = 120;
-            self.foes[source].marks[i].hot = true;
+            let m = ~self.foes[target].marks[i];
+            m.tag = m.tag.max(120);
+            m.hot = true;
         }
         if h.has(FAST_HANDS) {
-            p.count(2);
             if p.cadence > 0 {
-                p.cadence += 15;
+                p.cadence = (p.cadence + 15).min(180);
             }
+            p.count(2);
         }
-        if h.has(SLIP_LANE) && slow && p.slip == 0 {
+        if h.has(SLIP_LANE) && p.slip == 0 {
             p.h.dash = 0;
-            p.slip = 45;
+            p.slip = 90;
         }
         if h.has(SCAVENGER_RUN) {
             for v in ~self.loot {
@@ -60,14 +45,13 @@ extend Sortie {
             if let Some(m) = self
                 .foes
                 .iter_mut()
+                .filter(|e| e.hp > 0)
                 .map(|e| ~e.marks[i])
-                .filter(|m| m.fuse > 0)
+                .filter(|m| m.fuse > 1)
                 .min_by_key(|m| m.fuse)
             {
-                if m.fuse > 1 {
-                    m.fuse = 1;
-                    m.blast = m.blast * 3 / 2;
-                }
+                m.fuse = 1;
+                m.blast = m.blast * 3 / 2;
             }
         }
     }
@@ -86,7 +70,7 @@ extend Sortie {
             self.patch(i, s.pos, 60);
         }
         if h.has(THREAD_THE_NEEDLE) {
-            self.graze(i, s.source, false);
+            self.close_pass(i, s.source);
         }
         self.fx.push(s.pos.glyph(24, 30, 0xffdc59));
         let a =
@@ -131,7 +115,7 @@ extend Sortie {
             4 | 5 => h.stat(INSULATION, 50, 5).max(h.stat(HEAT_SINK, 40, 5)),
             _ => h.stat(HULL_PLATING, 12, 3),
         };
-        let mut loss = damage * (100 - resist) / 100;
+        let mut loss = damage * (100 + self.b.pressure * 10) / 100 * (100 - resist) / 100;
         if self.b.room == 0 {
             loss = loss * 2 / 3;
         }
@@ -141,7 +125,7 @@ extend Sortie {
         if p.stock > 0 || h.charge > 0 {
             loss = loss * (100 - h.stat(BRACE, 30, 5)) / 100;
         }
-        if !p.speed() {
+        if h.dash > 0 {
             loss = loss * (100 - h.stat(BALLAST, 20, 4)) / 100;
         }
         p.h.hp = (p.h.hp - loss).max(0);
@@ -185,13 +169,25 @@ extend Sortie {
             }
             let mut drag = 0;
             for p in @self.pilots {
-                if p.h.has(DRAG_FIELD) && p.pos().near(s.pos, 180 + p.h.stat(LONG_REACH, 108, 20)) {
+                if !p.h.has(DRAG_FIELD) {
+                    continue;
+                }
+                let reach = (180 + p.h.stat(LONG_REACH, 108, 20)) * if p.slip > 45 { 2 } else { 1 };
+                if p.pos().near(s.pos, reach) {
                     drag = drag.max(if p.h.has(DEAD_WEIGHT) { 30 } else { 15 });
                 }
             }
             for z in @self.zones {
                 if z.kind == 1 && self.pilots[z.i].h.has(EVENT_RIM) && z.pos.near(s.pos, z.r) {
                     drag = drag.max(if self.pilots[z.i].h.has(DEAD_WEIGHT) { 30 } else { 15 });
+                }
+            }
+            if s.power == MISSILE_POWER {
+                if let Some(q) = self.pilots.iter().filter(|p| p.active()).map(Pilot::pos)
+                    .min_by_key(|q| s.pos.dist(*q))
+                {
+                    let turn = (s.pos.aim(q) - s.a) as i16 as i32;
+                    s.a = (s.a + turn.clamp(-750, 750)) & 65535;
                 }
             }
             let old = s.pos;
@@ -219,7 +215,7 @@ extend Sortie {
                 if p.h.has(CONVOY) {
                     if p.h.has(HIVE_QUEEN)
                         && p.drone_guard == 0
-                        && s.pos.near(p.orb(self.t, @self.peaks), 20)
+                        && s.pos.near(p.orb(self.t, @self.peaks, @self.towers), 20)
                     {
                         p.drone_guard = 60;
                         caught = true;
@@ -257,13 +253,13 @@ extend Sortie {
                     && s.grazed & (1 << i) == 0
                 {
                     s.grazed |= 1 << i;
-                    self.graze(i, s.source, drag > 0 || dilation);
+                    self.fx.push(p.pos().glyph(24, 32, 0x93ffdd));
                 }
             }
             self.shots.push(s);
         }
         for i in 0..self.pilots.len() {
-            if self.foes.iter().any(|e| e.hp > 0 && e.touches(self.pilots[i].pos(), 12)) {
+            if self.foes.iter().any(|e| e.hp > 0 && e.kind != WALL && e.touches(self.pilots[i].pos(), 12)) {
                 self.hurt(i, 1050, 3);
             }
         }

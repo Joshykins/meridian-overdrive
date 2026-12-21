@@ -1,0 +1,14 @@
+// Bridge pickup. The brief inharmonic pick attack dies before the string.
+// Each string gets its own voice. The amp in the score distorts the chord together.
+Synth((
+    oscs: [
+        (wave: Fm, gain: 0.69, ratio: 3.012, shape: 0.39, fine: -3.0, retrigger: true),
+        (wave: Fm, gain: 0.38, ratio: 5.031, shape: 0.46, octave: 1, fine: -1.0),
+        (wave: Noise, gain: 0.036),
+    ],
+    filter: (cutoff: 884.0, keytrack: 0.36, velocity: 0.92, env: 2.46, resonance: 0.19),
+    amp: (a: 0.0015, d: 0.66, s: 0.34, r: 0.037),
+    mod_env: (a: 0.001, d: 0.081, s: 0.095, r: 0.029),
+    lfos: [(to: Pitch, rate: 4.19, amount: 0.058, delay: 0.47)],
+    punch: -0.52, punch_time: 0.021, velocity: 0.91, voices: 6,
+))

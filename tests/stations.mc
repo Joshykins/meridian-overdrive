@@ -41,17 +41,39 @@ fn spatial() {
         p.h.x = GATE_X[j];
         p.h.y = PAD_Y;
         let before = p.h.credits;
+        p.input.value = CONFIRM | USE;
+        s.advance();
+        assert(s.pilots[0].h.credits == before && s.pilots[0].h.inspecting == j as i32 + 1);
+        // Leaving the runway cancels the purchase, even with E held.
+        s.pilots[0].h.y = PAD_Y + PICKUP_RADIUS + 8;
+        s.pilots[0].input.value = CONFIRM | HELD;
+        s.advance();
+        assert(s.pilots[0].h.inspecting == 0 && s.pilots[0].h.credits == before);
+        s.pilots[0].h.y = PAD_Y;
+        s.pilots[0].input.value = CONFIRM | USE;
+        s.advance();
+        assert(s.pilots[0].h.credits == before);
+        if j == 0 {
+            s.pilots[0].h.hp = s.pilots[0].h.max;
+            s.advance();
+            assert(s.pilots[0].h.credits == before && s.pilots[0].h.shop & 2 == 0);
+            s.pilots[0].h.hp -= 3500;
+        }
         s.advance();
         assert(s.pilots[0].h.credits == before - PRICES[j]);
+        if j == 0 { assert(s.pilots[0].h.hp == s.pilots[0].h.max); }
         s.pilots[0].h.installing = 0;
         if j > 0 {
             let p = ~s.pilots[0];
             p.h.x = GATE_X[0];
+            p.input.value = CONFIRM | if p.h.calibrating() { 1 << 10 } else { USE };
             s.advance();
             assert(s.pilots[0].h.shopping());
             s.pilots[0].h.installing = 0;
         }
         s.pilots[0].h.x = GATE_X[j];
+        s.pilots[0].input.value = CONFIRM | USE;
+        s.advance();
         s.advance();
         assert(s.pilots[0].h.credits == before - PRICES[j]);
     }

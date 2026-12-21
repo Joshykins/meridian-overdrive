@@ -1,6 +1,5 @@
 //! Skyline's four flight districts have level aprons for the anchored structures.
 use super::{Pad, Terrain};
-use crate::format::{Ground, Road, StreetSample};
 use crate::noise::smoothstep;
 
 /// Reef, mesa, glacier and caldera in map metres. The flight camera and
@@ -25,21 +24,6 @@ impl Terrain {
                 self.ore.push(self.ore_field(x + dx, y, 64.0));
             }
         }
-    }
-
-    // Each leg opens on water. A northbound road connects the hardstands,
-    // with a different surface and plan for each district.
-    pub(super) fn skyline_streets(&self, x0: f64, y0: f64) -> Vec<u8> {
-        let n = crate::TILE_SAMPLES as usize;
-        let mut out = Vec::with_capacity(n * n * 4);
-        for j in 0..n {
-            for i in 0..n {
-                let x = x0 + i as f64 * crate::CELL_SIZE_M as f64;
-                let y = y0 + j as f64 * crate::CELL_SIZE_M as f64;
-                out.extend(airfield(x, y).bytes());
-            }
-        }
-        out
     }
 
     pub(super) fn natural_skyline(&self, x: f64, y: f64) -> f64 {
@@ -80,7 +64,7 @@ impl Terrain {
     }
 }
 
-// Four equal northbound districts. Keep origins in sync with skyline_surface in streets.wgsl.
+// Four equal northbound districts. See districts.rs for the streets and biome paint.
 fn district(x: f64, y: f64) -> (usize, f64, f64) {
     let leg = ((y / 4096.0) as usize).min(3);
     let [cx, cy] = SKYLINE_AIRFIELDS[leg];
@@ -90,20 +74,4 @@ fn district(x: f64, y: f64) -> (usize, f64, f64) {
 pub(super) fn on_airfield(x: f64, y: f64) -> bool {
     let (_, u, _) = district(x, y);
     u.abs() < 198.0
-}
-
-fn airfield(x: f64, y: f64) -> StreetSample {
-    let (leg, u, _) = district(x, y);
-    if u.abs() > 480.0 {
-        return StreetSample::NATURAL;
-    }
-    StreetSample {
-        offset: 128,
-        half: 4,
-        road: Road::Airfield,
-        junction: false,
-        walk: leg as u8,
-        ground: Ground::Natural,
-        battered: 0,
-    }
 }

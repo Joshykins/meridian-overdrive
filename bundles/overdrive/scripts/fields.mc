@@ -7,6 +7,8 @@ struct Zone [copy,default] {
     age: i32,
     value: i32,
     damage: i32,
+    struck: u64,
+    pilots: u8,
 }
 struct Shard [default] {
     i: usize,
@@ -87,7 +89,9 @@ extend Sortie {
                 if s.pos.near(pos, 31) {
                     let perch = pos.go(self.t.wrapping_mul(750) + k as i32 * 25033, 26);
                     let next = if s.pos.near(perch, 9) { perch } else { s.pos.go(s.pos.aim(perch), 9) };
-                    if next.inside() && !screened(@self.peaks, s.pos, next, 8) {
+                    if next.inside() && !screened(@self.peaks, s.pos, next, 8)
+                        && !screened(@self.towers, s.pos, next, 8)
+                    {
                         s.pos = next;
                     }
                 }
@@ -229,7 +233,7 @@ extend Sortie {
             match z.kind {
                 1 => {
                     if h.has(ANCHOR) && z.r <= 125 && z.age + z.time == 18 {
-                        z.pos = self.pilots[i].orb(self.t, @self.peaks);
+                        z.pos = self.pilots[i].orb(self.t, @self.peaks, @self.towers);
                     }
                     let pulse = h.has(SINGULARITY) && (z.age % 60 == 0 || (z.age == 1 && z.time < 59));
                     let mut bonus = 0;
@@ -255,7 +259,10 @@ extend Sortie {
                         }
                         let q = e.pos;
                         let pull = q.go(q.aim(z.pos), if h.has(HEAVY_CORE) { 6 } else { 3 });
-                        if e.kind >= ENGINEER && e.kind < GIANT && !screened(@self.peaks, q, pull, e.r) {
+                        if matches(e.kind, ENGINEER | PATROL | FREIGHT | ACE | SHRIKE | GUNSHIP)
+                            && !screened(@self.peaks, q, pull, e.r)
+                            && !screened(@self.towers, q, pull, e.r)
+                        {
                             self.foes[j].pos = pull;
                         }
                         if h.has(CRUSH) && z.age % 15 == 0 {
@@ -300,8 +307,9 @@ extend Sortie {
                             self.hurt(k, 1600, z.kind);
                         }
                     }
-                    self.fx.push(z.pos.glyph(24, z.r, 0xff5039));
+                    self.fx.push(z.pos.glyph(if z.kind == 5 { 48 } else { 49 }, z.r, 0xff5039));
                 }
+                9 => self.backwash(~z),
                 6 if z.time == 0 => {
                     self.splash(i, z.pos, z.r, z.value, 99);
                     self.splinters(i, z.pos);
@@ -334,6 +342,32 @@ extend Sortie {
         }
         self.insects();
     }
+    // An expanding shell gives both sides time to leave its path. Strike
+    // each participant only once, even if they follow the moving edge.
+    update backwash(z: ~Zone) {
+        z.r = z.age * 14;
+        self.fx.push(z.pos.glyph(61, z.r, 0xff5577));
+        let reached = |p: Pos, r: i32| {
+            p.near(z.pos, z.r + r)
+                && (z.r <= r + 14 || !p.near(z.pos, z.r - r - 14))
+        };
+        for i in 0..self.pilots.len() {
+            let q = self.pilots[i].pos();
+            if z.pilots & (1 << i) == 0 && reached(q, 14) && !screened(@self.peaks, z.pos, q, 0) {
+                z.pilots |= 1 << i;
+                self.hurt(i, 1800, 4);
+            }
+        }
+        for j in 0..self.foes.len() {
+            let e = @self.foes[j];
+            if z.struck & (1 << j) == 0 && e.hp > 0 && reached(e.pos, e.r)
+                && !screened(@self.peaks, z.pos, e.pos, 0)
+            {
+                z.struck |= 1 << j;
+                self.damage(z.i, j, z.value, 0, false);
+            }
+        }
+    }
     update cleanup() {
         for j in 0..self.foes.len() {
             let e = ~self.foes[j];
@@ -352,11 +386,14 @@ extend Sortie {
             burst.angle = e.pose().0;
             burst.id = j as i32;
             self.fx.push(burst);
+            if e.kind == GENERATOR {
+                self.zone(9, i, pos, 0, 26, 42000 + self.b.room * 1400);
+            }
             let p = ~self.pilots[i];
             let h = p.h;
             p.kills += 1;
             if h.has(SLIPSTREAM) {
-                p.drive = h.stat(SLIPSTREAM, 60, 8);
+                p.drive = p.drive.max(h.stat(SLIPSTREAM, 60, 8));
             }
             if p.cadence > 0 && h.has(SUSTAINED) {
                 p.cadence = (p.cadence + 30).min(180);
@@ -408,7 +445,7 @@ extend Sortie {
                 p.h.dash = (p.h.dash - p.h.stat(MAGNET, 15, 3)).max(0);
                 p.h.special = (p.h.special - p.h.stat(REFIT, 6000, 1000)).max(0);
                 if p.h.has(SCAVENGER_RUN) {
-                    p.drive = 60;
+                    p.drive = p.drive.max(60);
                 }
                 if p.h.has(REBIRTH) {
                     for s in ~self.swarm {

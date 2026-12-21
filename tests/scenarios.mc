@@ -26,7 +26,7 @@ fn check_profile() -> HostResult<()> {
     }
     Ok(())
 }
-// Walk the full collision perimeter, fly over the city and fire on a hangar.
+// Bank around the northern spur, fly over the city and fire on a hangar.
 fn detour(seed: u32) {
     let mut s = Box::new(Sortie { seed, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
@@ -34,21 +34,22 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let wall = s.peaks[0].0;
-    let city = s.city.iter().find(|v| v.kind == 32).unwrap();
+    let (wall, radius) = s.peaks[0];
+    let city = s.city.iter().find(|v| v.kind == CIVILIAN && !matches(v.aux, 1 | 8)).unwrap();
     let low = Pos(city.x, city.y);
     assert(s.blocked(wall, true) && s.blocked(wall, false));
     assert(!s.blocked(low, true) && !s.blocked(low, false));
     let p = ~s.pilots[0];
-    p.h.x = wall.0 - 80;
-    p.h.y = wall.1;
-    for (key, n) in [(4, 8), (2, 16), (8, 8)] {
-        for _ in 0..n {
-            s.pilots[0].input.value = CONFIRM | key;
-            s.fly(0);
-        }
+    p.h.x = wall.0 + 40;
+    p.h.y = wall.1 - radius - 70;
+    p.input.value = CONFIRM | 8;
+    for _ in 0..12 {
+        let previous = s.pilots[0].pos();
+        s.fly(0);
+        let next = s.pilots[0].pos();
+        assert(next != previous && !screened(@s.peaks, previous, next, 14));
     }
-    assert(s.pilots[0].pos() == Pos(wall.0 + 80, wall.1));
+    assert(s.pilots[0].h.x > wall.0 + 40);
     let p = ~s.pilots[0];
     p.h.x = low.0 - 80;
     p.h.y = low.1;
@@ -59,8 +60,7 @@ fn detour(seed: u32) {
     assert(s.pilots[0].pos() == Pos(low.0 + 80, low.1));
     let j = s.foes.iter().position(|e| e.kind == HANGAR_PAD).unwrap();
     let aim = s.foes[j].pos;
-    // The neighbouring lot can itself be a peak. Approach along the
-    // diagonal corridor between lots instead of spawning in that peak.
+    // Approach along the diagonal corridor between neighbouring lots.
     let p = ~s.pilots[0];
     p.h.x = aim.0 + 80;
     p.h.y = aim.1 + 120;
@@ -86,10 +86,14 @@ fn cover() {
     s.peaks.push((ridge, 58));
     s.pilots[0].input.value = CONFIRM | ROLL | 2;
     for _ in 0..6 {
+        let old = s.pilots[0].pos();
         s.fly(0);
+        let now = s.pilots[0].pos();
+        assert(old != now && !screened(@s.peaks, old, now, 14));
     }
-    assert(s.pilots[0].h.x < 808);
-    assert(!s.blocked(s.pilots[0].orb(0, @s.peaks), false));
+    // A single held heading slides along the face instead of sticking.
+    assert(s.pilots[0].h.y != ridge.1);
+    assert(!s.blocked(s.pilots[0].orb(0, @s.peaks, @s.towers), false));
     for peaks in [true, false] {
         if !peaks {
             s.peaks.clear();
@@ -116,6 +120,26 @@ fn cover() {
             assert(!s.blocked(ridge, true));
         }
     }
+    // Skyscrapers block both aircraft and bullets until the final hit.
+    // A repair unit seeking an ally on the far side must make progress.
+    s.block(ridge, 15, 74);
+    assert(s.towers.len() == 1 && s.blocked(ridge, true));
+    let from = Pos(770, 400);
+    let dest = Pos(990, 400);
+    let mut repair = from;
+    for _ in 0..96 {
+        let next = s.skirt(repair, repair.go(repair.aim(dest), 4), 14);
+        assert(!screened(@s.towers, repair, next, 14));
+        repair = next;
+        if repair.near(dest, 8) { break; }
+    }
+    assert(repair.near(dest, 8));
+    for hits in 1..=6 {
+        assert(s.hit_cover(from, dest, 3));
+        assert(s.blocked(ridge, true) == (hits < 6));
+    }
+    assert(s.towers.is_empty() && !s.hit_cover(from, dest, 3));
+    assert(s.glide(from, dest, 14, 20) == dest);
     for (x, y, dir, end) in [
         (WEST + 26, 100, 1, Pos(WEST + 20, 100)),
         (EAST - 26, 100, 2, Pos(EAST - 20, 100)),
@@ -139,13 +163,16 @@ fn survey(n: i32) {
         ..Default::default()
     });
     s.pilots.push(Pilot::default());
-    s.b.room = [0, 1, 8, 9, 16, 17, 24, 25][(n / 8 % 8) as usize];
+    s.b.room = [0, 1, 6, 7, 12, 13, 18, 19, 24, 25, 4, 10, 16, 22, 28, 2][(n / 8) as usize];
     s.enter(n % 8, 19);
     let coast = @COAST[s.b.coast()];
+    if s.b.mission == 3 {
+        assert(s.b.coast() == OCEAN && s.peaks.is_empty() && s.city.is_empty());
+    }
     assert(!s.blocked(s.pilots[0].pos(), true));
     let mut pads = 0;
     for e in @s.foes {
-        if matches(e.kind, 0..=4 | REACTOR) {
+        if matches(e.kind, 0..=4 | REACTOR | LANCE | GENERATOR) {
             let q = e.pos;
             assert(coast[(q.1 / 160 - 1) as usize].as_bytes()[(q.0 / 160) as usize] != 46);
             assert(s.city.iter().any(|v| v.kind == 34 && v.x == q.0 && v.y == q.1));
@@ -156,11 +183,34 @@ fn survey(n: i32) {
     let peaks = s.peaks.clone();
     for @(q, r) in @peaks {
         assert(s.blocked(q, true) && s.blocked(q, false));
-        assert(!s.blocked(Pos(q.0 + r + 1, q.1), false));
-        assert(GATE_X.iter().all(|@x| !q.near(Pos(x, GATE_Y), r + 72)));
+        assert(q.0 + r < 0 || q.0 - r > 1600);
+    }
+    if s.b.coast() != OCEAN {
+        // The ridges meet the map boundary continuously. Both approaches
+        // stay open even for the largest incoming frigate.
+        for y in [NORTH + 85, SOUTH - 85] {
+            assert(!screened(@peaks, Pos(WEST, y), Pos(EAST, y), 47));
+        }
+        for k in 0..=32 {
+            let y = 35 * k;
+            assert(s.blocked(Pos(WEST + 20, y), false));
+            assert(s.blocked(Pos(EAST - 20, y), false));
+        }
+    }
+    // No solid may interrupt even the edge of an interaction circle.
+    for @(q, r) in peaks.iter().chain(@s.towers) {
+        for j in 0..3 {
+            let x = GATE_X[j];
+            assert(!q.near(Pos(x, PAD_Y), r + PICKUP_RADIUS + 14));
+            if s.b.gate(j) {
+                assert(!q.near(Pos(x, GATE_Y), r + s.b.gate_radius() + 14));
+            }
+        }
     }
     for v in s.city.iter().filter(|v| v.kind == 32) {
-        assert(!s.blocked(Pos(v.x, v.y), true) && !s.blocked(Pos(v.x, v.y), false));
+        let tower = matches(v.aux, 1 | 8);
+        assert(s.blocked(Pos(v.x, v.y), true) == tower);
+        assert(v.angle == v.turret && (2..=6).contains(@v.angle));
     }
     s.clear();
     assert(s.peaks == peaks);
@@ -253,10 +303,12 @@ fn rejoin_vote() {
     s.pilots[1].lost = 150;
     s.pilots[1].input.value = 0;
     s.advance();
+    assert(s.b.room == 0 && s.b.depart == DEPARTURE);
+    for _ in 0..DEPARTURE { s.advance(); }
     assert(s.b.room == 1 && s.pilots[0].h.earned == 30 && s.pilots[1].h.earned == 30);
 }
 fn proofs() {
-    for n in 0..4 {
+    for n in 0..5 {
         let ship = Foe { kind: CAPITAL, hull: n as i32, pos: Pos(800, 385), r: BEAM[n], ..Default::default() };
         if n == 1 {
             assert(ship.touches(Pos(420, 200), 0) && ship.touches(Pos(420, 570), 0));
@@ -402,6 +454,8 @@ extend Sortie {
             assert(self.b.room == 0);
             self.pilots[1].h.x = 400;
             self.gates();
+            assert(self.b.depart == DEPARTURE);
+            for _ in 0..DEPARTURE { self.transit_step(); }
             assert(self.b.room == 1);
         }
         self.enter(8, 17);
@@ -431,7 +485,7 @@ extend Sortie {
             let j = if p.h.menu == 0 { 1 } else { p.h.offers.iter().position(|@k| k >= 0).unwrap() };
             p.h.x = GATE_X[j];
             p.h.y = PAD_Y;
-            p.input.value = CONFIRM | USE;
+            p.input.value = CONFIRM | if p.h.calibrating() { ((j as i64) + 1) << 10 } else { USE };
             if p.h.menu != 0 { self.choose(i); }
         }
         self.collect_reward();
@@ -446,6 +500,18 @@ extend Sortie {
         let room = self.b.room;
         assert(room >= 0 && room < 30);
         assert((self.b.mission == 9) == BOSS_ROOMS.contains(@room));
+        assert(self.b.region == room / 6);
+        let next_boss = BOSS_ROOMS.contains(@(room + 1));
+        let approaches = (0..3).filter(|@j| self.b.gate(j)).count();
+        assert(approaches == if room == 29 { 0 } else if next_boss { 1 } else { 3 });
+        if next_boss {
+            assert(self.b.gate(1) && self.b.routes[1] == 9 && self.b.gate_radius() > GATE_RANGE);
+        } else if room < 29 {
+            let [a, b, c] = self.b.routes;
+            assert(a != b && a != c && b != c);
+        }
+        let routes = self.b.routes;
+        let gates = self.b.gates;
         let prev = self.pilots[0].h.earned;
         if self.b.phase == STORE {
             self.clear();
@@ -460,16 +526,8 @@ extend Sortie {
             }
             assert(!self.finished());
             self.remaining = 1;
-            for _ in 0..6 {
-                for e in ~self.foes {
-                    if e.objective {
-                        e.hp = 0;
-                    }
-                }
-                if self.b.next_wave > 0 { self.b.next_wave = 1; }
-                if self.finished() {
-                    break;
-                }
+            for e in ~self.foes {
+                if e.objective { e.hp = 0; }
             }
             assert(self.finished());
             self.clear();
@@ -481,7 +539,17 @@ extend Sortie {
             assert(self.b.phase == VICTORY);
             return;
         }
+        assert(self.b.routes == routes && self.b.gates == gates);
         let reward = self.b.gates[1];
+        if next_boss {
+            for p in ~self.pilots {
+                p.h.x = GATE_X[0];
+                p.h.y = GATE_Y;
+                p.input.value = CONFIRM | USE;
+            }
+            self.gates();
+            assert(self.b.depart == 0);
+        }
         for i in 0..self.pilots.len() {
             let p = ~self.pilots[i];
             p.h.x = 800;
@@ -489,6 +557,9 @@ extend Sortie {
             p.input.value = CONFIRM | USE;
         }
         self.gates();
+        assert(self.b.depart == DEPARTURE && self.b.room == room);
+        for _ in 0..DEPARTURE { self.transit_step(); }
+        assert(self.b.trail[self.b.room as usize] == 2);
         assert(self.b.reward == reward && self.b.room == room + 1);
     }
     update interactions() {
@@ -511,9 +582,15 @@ extend Sortie {
         assert(p.h.offers == [0, -1, -1]);
         p.h.x = GATE_X[0];
         p.h.y = PAD_Y;
+        p.h.x = 190;
         p.input.value = USE;
         self.choose(0);
+        assert(self.pilots[0].h.level(0) == 1);
+        self.pilots[0].input.value = 1 << 10;
+        self.choose(0);
         self.pilots[0].h.installing = 0;
+        self.pilots[0].h.x = GATE_X[0];
+        self.pilots[0].input.value = USE;
         self.pilots[0].offer(PROMOTE);
         self.choose(0);
         assert(self.pilots[0].h.level(0) == 18 && self.pilots[0].h.stat(0, 25, 10) == 45);
@@ -576,6 +653,9 @@ extend Sortie {
         if self.t == 8 {
             combat_feedback();
             spatial();
+        }
+        if self.t == 150 {
+            encounter_checks();
         }
         if self.t == 9 {
             terrain_checks();

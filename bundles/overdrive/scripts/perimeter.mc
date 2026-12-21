@@ -81,34 +81,44 @@ fn perimeter(ui: ~Ui, lo: Vec2, hi: Vec2, pilot: Vec2) {
         }
     }
 }
-fn mountain(ui: ~Ui, q: Vec2, r: f32, near: bool) {
-    let amber = 0xffcf7e;
-    let alpha = if near { 1. } else { 0.71 };
-    for j in 0..6 {
-        let a = j as f32 * angles::TAU / 6.;
-        ui.arc(q, r, a + 0.08, a + 0.97, 4., rgb(DARK, alpha * 0.74));
-        ui.arc(q, r, a + 0.08, a + 0.97, 1.7, rgb(amber, alpha));
-        ui.diamond(q + Vec2::from_angle(a) * r, 2.6, rgb(amber, alpha));
+// Show the four approach limits without masking the building or its lot.
+fn restriction(ui: ~Ui, q: Vec2, r: f32, near: bool) {
+    let span = if near { 0.48 } else { 0.19 };
+    for j in 0..4 {
+        let a = j as f32 * angles::FRAC_PI_2;
+        ui.arc(q, r, a - span, a + span, 3., rgb(DARK, 0.68));
+        ui.arc(q, r, a - span, a + span, 1.4, rgb(0xffcf7e, if near { 1. } else { 0.74 }));
     }
-    let o = q + Vec2::Y * r;
-    ui.fill_cut(Rect::new(o.x - 15., o.y - 10., 30., 20.), 5., rgb(DARK, 0.96));
-    ui.polyline(
-        @[o + Vec2::new(-10., 5.), o + Vec2::new(-3., -6.), o + Vec2::new(4., 5.)],
-        2.,
-        rgb(amber, 1.),
-        false,
-    );
-    ui.polyline(
-        @[o + Vec2::new(1., 0.), o + Vec2::new(5., -4.), o + Vec2::new(10., 5.)],
-        2.,
-        rgb(amber, 1.),
-        false,
-    );
-    if ui.cursor.distance(q) < r {
-        let text = "Mountain    /    Blocks flight and fire";
-        let p = q - Vec2::Y * (r + 18.);
-        let x = p.x.clamp(148., ui.size.x - 148.);
-        ui.fill_cut(Rect::new(x - 147., p.y - 14., 294., 28.), 6., rgb(DARK, 0.97));
-        ui.label_centred(x, p.y, pen::CAPTION.tone(amber), text);
+}
+// Trace only the exposed, playable side of the union of the slopes.
+// Project the same footprint used for swept flight and projectile collision.
+fn ridgelines(ui: ~Ui, objects: @[Glyph], lo: Vec2, hi: Vec2, zoom: f32) {
+    for (edge, inward, pixel) in [(WEST, 1, lo.x), (EAST, -1, hi.x)] {
+        let reach = pixel + inward as f32 * 310. * zoom;
+        if pixel.min(reach) > ui.size.x || pixel.max(reach) < 0. { continue; }
+        let slopes = objects.iter()
+            .filter(|v| v.kind == 15 && (v.x - edge).abs() < 310)
+            .collect::<List<_>>();
+        let Some(top) = slopes.iter().map(|v| v.y - v.r).min() else { continue; };
+        let bottom = slopes.iter().map(|v| v.y + v.r).max().unwrap();
+        let steps = (bottom - top + 7) / 8;
+        let mut line = List::new();
+        for j in 0..=steps {
+            let y = top + j * (bottom - top) / steps;
+            let mut depth = 0.;
+            for v in @slopes {
+                let chord = v.r * v.r - (y - v.y).pow(2);
+                if chord >= 0 {
+                    let x = ((v.x - edge) * inward) as f32 + (chord as f32).sqrt();
+                    depth = x.max(depth);
+                }
+            }
+            line.push(Vec2::new(
+                pixel + inward as f32 * (depth - 2.).max(0.) * zoom,
+                lo.y + (y - NORTH) as f32 * zoom,
+            ));
+        }
+        ui.polyline(@line, 3., rgb(DARK, 0.48), false);
+        ui.polyline(@line, 1.2, rgb(0xffdc98, 0.78), false);
     }
 }

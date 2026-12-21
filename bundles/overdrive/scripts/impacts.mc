@@ -80,6 +80,11 @@ extend Sortie {
         }
         let e = ~self.foes[j];
         e.hp -= n;
+        // Multiple bolts and on-hit effects in the same tick must not skip
+        // an entire flagship phase. Opening the next plate happens in defend.
+        if e.kind == CAPITAL && (1..=2).contains(@self.b.stage) {
+            e.hp = e.hp.max(e.max * (3 - self.b.stage) / 3);
+        }
         e.owner = i;
         e.flash = if crit { 6 } else { 2 };
         if expose && h.has(BREACH) {
@@ -298,6 +303,10 @@ extend Sortie {
             }
             p.landed += 1;
             p.count(1);
+            if h.has(HOT_RESTART) && h.barrier > 0 && h.dome == 0 && p.restart == 0 {
+                p.h.barrier = (h.barrier - h.stat(HOT_RESTART, 15, 3)).max(0);
+                p.restart = 15;
+            }
             if p.landed % 5 == 0 && h.has(BORE_SIGHT) {
                 b.pierce += 1;
                 b.full = true;
@@ -365,10 +374,10 @@ extend Sortie {
         if b.slot == SPECIAL && h.craft == 1 {
             let at = self.pilots[i].pos();
             let next = q.go(at.aim(q), 65);
-            if self.foes[j].kind >= ENGINEER
-                && self.foes[j].kind < CAPITAL
+            if matches(self.foes[j].kind, ENGINEER | PATROL | ACE | GIANT | FREIGHT | SHRIKE | GUNSHIP | WALKER)
                 && next.inside()
                 && !screened(@self.peaks, q, next, self.foes[j].r)
+                && !screened(@self.towers, q, next, self.foes[j].r)
             {
                 self.foes[j].pos = next;
             }
@@ -402,6 +411,11 @@ extend Sortie {
                 }
             }
             _ => {}
+        }
+        // Resolve the hit first. A new Fuse can burst, and a bonus crit
+        // or Ground Rod charge applies to the next hit.
+        if h.has(CLOSE_PASS) && self.pilots[i].landed % 3 == 0 {
+            self.close_pass(i, j);
         }
         if !piercing && !b.full {
             return;

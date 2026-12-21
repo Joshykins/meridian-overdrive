@@ -1,38 +1,42 @@
-// Each civic mesh owns its own collision disc and three armour pips. The
-// drawing record survives demolition to leave a persistent scorch mark.
-// No foe slot means no bounty, targeting, chain reactions or objective credit.
+// A civic mesh owns one swept collision disc. A tower also joins the
+// navigation index until the hit that knocks it down. No bounty or objective.
 const CIVILIAN: i32 = 32;
-const ARMOUR: i32 = 3;
 const RUBBLE: i32 = 43;
 const MASONRY: i32 = 44;
 extend Sortie {
     update block(q: Pos, lot: i32, plan: i32) {
         let start = self.city.len();
         let side = if q.0 < 800 { 40 } else { -40 };
-        let buildings = if plan % 3 == 0 {
-            list[(3, 0, 0)]
+        let buildings = if plan >= 74 {
+            list[(if plan % 2 == 0 { 8 } else { 1 }, 0, 0, 58, 6)]
+        } else if plan >= 52 {
+            list[(2, 0, 0, 48, 4)]
+        } else if plan % 3 == 0 {
+            list[(3, 0, 0, 43, 3)]
         } else {
-            list[(4, -side, -40), (4, -side, 40), (5, side, -40), (6, side, 40)]
+            list[(4, -side, -40, 32, 2), (4, -side, 40, 32, 2),
+                 (5, side, -40, 22, 2), (6, side, 40, 24, 2)]
         };
-        for (slot, (mesh, x, y)) in buildings.into_iter().enumerate() {
-            let metres = [[17, 11, 5, 5], [27, 15, 11, 0], [27, 15, 8, 0]]
-                [self.b.faction as usize][mesh - 3];
-            let radius = if self.b.coast() >= 6 { (metres * 14 + 2) / 5 } else { (metres * 5 + 1) / 2 };
-            let mut v = Pos(q.0 + x, q.1 + y).glyph(CIVILIAN, radius, 0);
+        for (slot, (mesh, x, y, radius, hp)) in buildings.into_iter().enumerate() {
+            let at = Pos(q.0 + x, q.1 + y);
+            let mut v = at.glyph(CIVILIAN, radius, 0);
             v.id = lot * 4 + slot as i32;
-            v.aux = mesh as i32;
-            v.angle = ARMOUR;
+            v.aux = mesh;
+            v.angle = hp;
+            v.turret = hp;
+            if matches(mesh, 1 | 8) {
+                self.towers.push((at, radius));
+            }
             self.city.push(v);
         }
         self.lots[(lot / 10) as usize][(lot % 10) as usize] = (start, self.city.len());
     }
-    update hit_cover(from: Pos, to: Pos, radius: i32) -> bool {
+    query cover_index(from: Pos, to: Pos, radius: i32) -> Option<usize> {
         let mut nearest = None;
         let mut best = i32::MAX;
-        // Mesh centres are at most 40 from the centre of their 160-point
-        // lot and the largest off-centre radius is 42. Include bordering
-        // lots even on grazing hits, without scanning an entire city per shot.
-        let margin = radius + 3;
+        // All discs fit in their own 160-point lot. Include both borders
+        // for grazing hits without scanning an entire city per projectile.
+        let margin = radius;
         let x0 = ((from.0.min(to.0) - margin) / 160).max(0);
         let x1 = ((from.0.max(to.0) + margin) / 160).min(9);
         let y0 = ((from.1.min(to.1) - margin - 160) / 160).max(0);
@@ -51,12 +55,18 @@ extend Sortie {
                 }
             }
         }
-        let Some(j) = nearest else { return false; };
+        nearest
+    }
+    update hit_cover(from: Pos, to: Pos, radius: i32) -> bool {
+        let Some(j) = self.cover_index(from, to, radius) else { return false; };
         let v = ~self.city[j];
         v.angle -= 1;
         let mut hit = to.glyph(MASONRY, 13, 0xffc776);
         if v.angle == 0 {
             v.kind = RUBBLE;
+            if matches(v.aux, 1 | 8) {
+                self.towers.retain(|@(c, _)| c != Pos(v.x, v.y));
+            }
             hit = Pos(v.x, v.y).glyph(MASONRY, v.r, 0xff7541);
             hit.aux = v.aux;
         }

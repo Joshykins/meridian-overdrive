@@ -1,6 +1,6 @@
 // The "panels" recording tests presentation independently of the seed and
 // rewards drawn in a real run. It only edits a copy of the pilot's log.
-// Capture 132 ticks at stride 6, with 18 ticks per panel.
+// Capture 162 ticks at stride 6, with 18 ticks per panel.
 extend Deck {
     update showroom(ui: ~Ui, out: ~Output) -> Result<(), String> {
         let mut h = self.pilots[self.local];
@@ -35,6 +35,26 @@ extend Deck {
             5 => {
                 h.menu = 18;
                 self.menu(ui, h);
+            }
+            7 | 8 => {
+                // Show a flown branch, skipped gates and the unknown route ahead.
+                let saved = self.map;
+                let pilot = self.pilots[self.local];
+                self.map.room = 9;
+                self.map.region = 1;
+                self.map.branches = [0; 30];
+                for j in 0..11 {
+                    self.map.branches[j] = if j == 0 || j == 5 { 2 } else { 7 };
+                    if j < 10 { self.map.trail[j] = [2, 3, 1, 1, 3, 2, 3, 2, 1, 3][j]; }
+                }
+                for k in [ARC_SHOT, HIVE_QUEEN, CUT_THROUGH, DEEP_CELL, TAILWIND] {
+                    h.install(k);
+                }
+                self.pilots[self.local] = h;
+                self.overview = step == 7;
+                self.inspect(ui);
+                self.map = saved;
+                self.pilots[self.local] = pilot;
             }
             _ => self.hangar(ui, out)?,
         }

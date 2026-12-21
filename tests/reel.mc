@@ -51,7 +51,7 @@ extend Deck {
             } else if self.map.phase == STORE {
                 if h.x > 410 { keys |= 1; }
                 if h.y > 570 { keys |= 4; }
-                if t == 487 { keys |= USE; }
+                if t == 480 || t == 504 { keys |= USE; }
             }
         } else if self.map.phase == RECOVERY {
             if h.x < 775 { keys |= 2; }
