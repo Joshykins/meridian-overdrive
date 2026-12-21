@@ -77,6 +77,8 @@ rustup target add wasm32-unknown-unknown
 
 The ignored local link supplies the SDK and game data. If you already have compatible native packaging tools, set `MERIDIAN_TOOLS` to the absolute directory containing `mc-bundle-build` and `mc-mapcheck` to reuse them. The build compiles both WebAssembly modules, packs the module and validates it against the base data. It writes the full map to `target/overdrive.mcbndl` and the module to `target/official/overdrive/bundle.mcbndl` and leaves the installed game unchanged.
 
+Use `./build.sh --refresh-playable` when preparing a change for `dev`. Commit the three checked packages with the source. The two playable maps open in the editor. `playable/overdrive-module.mcbndl` supplies the map-independent Arcade module for the client’s developer launcher. It matches the distribution produced by the same build.
+
 Run `tests/check.sh` after building. It compiles the [scenario checks](tests/scenarios.mc) into a disposable package and runs two independent copies for 900 ticks at one and four seats. It compares records every tick, performs profile operations on only one peer, checks the catalog, rank costs, effects, shops, pickup and clear idempotence, revives and gate agreement, and accelerates objective completion through all 30 destinations. The shipped bundles exclude the test entry points. The route check does not measure run time or difficulty.
 
 For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/target/official"` and `MERIDIAN_ARCADE_STAGE=overdrive/flight` on the client, then pass `--ui arcade --size 1440x900 --screenshot flight.png`. Stages `reef`, `mesa`, `boss` and `studio` show alternative scenes. Set `MERIDIAN_UI_FRAMES` to an empty directory to capture 30 frames at 10 fps.
@@ -123,4 +125,4 @@ To edit the complete game, open the checked package from `target/` in **Test Ran
 MERIDIAN_OFFICIAL_BUNDLES="$PWD/target/official" ./.meridian/play.sh
 ```
 
-When launching Windows from WSL, first run `export WSLENV="MERIDIAN_OFFICIAL_BUNDLES/p${WSLENV:+:$WSLENV}"` so Windows receives the converted path. The override selects the entire official bundle directory. Launch without it to return to the shipped versions.
+When launching Windows from WSL, first run `export WSLENV="MERIDIAN_OFFICIAL_BUNDLES/p${WSLENV:+:$WSLENV}"` so Windows receives the converted path. The override selects the entire official bundle directory. Launch without it to use the developer launcher’s normal Overdrive update check.

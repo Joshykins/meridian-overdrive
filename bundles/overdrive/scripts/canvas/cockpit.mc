@@ -70,6 +70,8 @@ struct Deck [default] {
     installed: i32,
     install_kind: usize,
     opened: u32,
+    recovery_tick: u32,
+    station_heights: List<f32>,
     drawn_tick: u32,
     drawn_viewport: Vec2,
     drawn_zoom: f32,
@@ -135,12 +137,18 @@ extend Deck {
     }
     update apply(r: Records) -> Result<(), String> {
         let room = self.map.room;
+        let phase = self.map.phase;
         self.map = r.read(MAP).ok_or("Missing operation")?;
         if self.tick == 0 || room != self.map.room {
+            self.recovery_tick = 0;
+            self.station_heights.clear();
             self.pad_heights.clear();
             self.civic_meshes.clear();
             self.drawn_tick = 0;
             self.losses.clear();
+        }
+        if phase == FLIGHT && self.map.phase == RECOVERY {
+            self.recovery_tick = self.tick + 1;
         }
         self.pilots = r.rows(LOG, 4).ok_or("Missing pilots")?;
         self.objects = r.rows(DRAW, 800).ok_or("Missing scene")?;
@@ -225,19 +233,17 @@ extend Deck {
     query point(x: i32, y: i32, size: Vec2) -> Vec2 {
         size * 0.5 + (Vec2::new(x as f32, y as f32) - self.focus) * self.zoom
     }
+    query arrival() -> f32 {
+        if self.recovery_tick == 0 || self.reduced_motion { return 1.; }
+        let f = (self.tick.wrapping_sub(self.recovery_tick) as f32 / 23.).min(1.);
+        f * f * (3. - 2. * f)
+    }
     update camera(size: Vec2) {
         let h = self.pilots[self.local];
-        // Keep all four batteries and the flagship's firing lanes in frame.
-        // Bring the stations into view as you approach, but never lose
-        // the pilot at either edge of the larger combat envelope.
-        if matches(self.map.phase, RECOVERY | EXITS | STORE) {
-            let extent = (h.x - 800).abs().max(790) as f32 + 135.;
-            let rise = (h.y - 410).abs().max(550) as f32 + 110.;
-            self.focus = Vec2::new(800., 410.);
-            self.zoom = (size.x / (2. * extent)).min((size.y - 190.) / (2. * rise));
-            return;
-        }
-        let whole = self.map.phase != FLIGHT || self.map.mission == 9;
+        // Evaluate the same flight camera on both sides of the final hit.
+        // Follow the moving pilot as the view widens, including while aiming.
+        let stations = matches(self.map.phase, RECOVERY | EXITS | STORE);
+        let whole = (!stations && self.map.phase != FLIGHT) || self.map.mission == 9;
         self.zoom = if whole {
             (size.x / (EAST - WEST + 160) as f32).min((size.y - 170.) / (SOUTH - NORTH) as f32)
         } else {
@@ -256,6 +262,14 @@ extend Deck {
             follow(h.x - WEST, EAST - WEST, half.x, 98. / self.zoom) + WEST as f32,
             follow(h.y - NORTH, SOUTH - NORTH, half.y, pad / self.zoom) + NORTH as f32,
         );
+        if stations {
+            let extent = (h.x - 800).abs().max(790) as f32 + 135.;
+            let rise = (h.y - 410).abs().max(550) as f32 + 110.;
+            let wide = (size.x / (2. * extent)).min((size.y - 190.) / (2. * rise));
+            let t = self.arrival();
+            self.focus = self.focus.lerp(Vec2::new(800., 410.), t);
+            self.zoom += (wide - self.zoom) * t;
+        }
     }
     update frame(ui: ~Ui, out: ~Output) -> Result<(), String> {
         self.scale = ui.s;
@@ -402,7 +416,7 @@ extend Deck {
             self.menu(ui, h);
         } else {
             self.close_panel(ui);
-            if h.menu != 0 && h.installing == 0 {
+            if h.menu != 0 && h.installing == 0 && self.arrival() >= 1. {
                 if let Some(j) = h.station() {
                     self.offer_preview(ui, h, j);
                 }

@@ -187,6 +187,13 @@ extend Deck {
             let c = if sold { 0x8591a1 } else { reward_color(k) };
             let r = PICKUP_RADIUS as f32 * z;
             let w = (382. * z).min(218.);
+            let reveal = self.arrival();
+            if reveal < 1. {
+                if reveal > 0. {
+                    ring(ui, q, r * reveal, c, reveal);
+                }
+                continue;
+            }
             pad(ui, q, r, c, hot && !sold, t);
             let a = Rect::new(q.x - w * 0.5, q.y + r + 11., w, 52.);
             ui.fill_cut(a, 8., rgb(DARK, 0.96));
