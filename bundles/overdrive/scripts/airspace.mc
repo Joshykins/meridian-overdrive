@@ -41,12 +41,6 @@ const TAGS: [literal; 15] = [
 fn ring(ui: ~Ui, q: Vec2, r: f32, tint: u32, a: f32) {
     ui.arc(q, r, 0., angles::TAU, 2., rgb(tint, a));
 }
-fn health_bar(ui: ~Ui, q: Vec2, r: f32, life: f32, tint: u32) {
-    let left = q + Vec2::new(-r, -r - 6.);
-    let right = q + Vec2::new(r, -r - 6.);
-    ui.stroke(left, right, 5., rgb(DARK, 0.9));
-    ui.stroke(left, left.lerp(right, life), 3., rgb(tint, 0.98));
-}
 fn foe_model(b: Brief, kind: i32) -> String {
     let line = ["aster", "edict", "regency"][b.faction as usize];
     match kind {
@@ -492,6 +486,7 @@ extend Deck {
             if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
+            let col = rgb(v.tint, 0.98);
             let t = if self.reduced_motion { 0. } else { ui.time };
             if foe(v.kind) {
                 status_fx(ui, q, r.min(48. * z), *v, t);
@@ -551,9 +546,16 @@ extend Deck {
                         }
                     }
 
-                    health_bar(ui, q, r, (v.aux & 255) as f32 / 100., v.tint);
+                    let life = (v.aux & 255) as f32 / 100.;
+                    ui.stroke(q + Vec2::new(-r, -r - 6.), q + Vec2::new(r, -r - 6.), 5., rgb(DARK, 0.9));
+                    ui.stroke(
+                        q + Vec2::new(-r, -r - 6.),
+                        q + Vec2::new(r * (2. * life - 1.), -r - 6.),
+                        3.,
+                        col,
+                    );
                 }
-                32 => civilian_fx(ui, *v, q, r),
+                32 if matches(v.aux, 1 | 8) => tower_warning(ui, q, r),
                 17 => {
                     let p = self.pilots[v.id as usize];
                     if p.hp == 0 {

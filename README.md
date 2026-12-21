@@ -16,7 +16,7 @@ Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movem
 
 Set **Pressure** in the hangar from 0 to 5. Each step increases enemy hull by 20%, attack pace by 12% and incoming damage by 10% of the baseline. Higher levels also add attackers and denser volleys. The host sets Pressure for the squad. **Esc** opens the flight menu and settings. On clients with the Canvas profiler, **F1** shows performance tools. Solo pauses while you inspect your build or use the menu. Online combat continues.
 
-The red perimeter marks the limit of each 2,400 × 1,920 arena. A fine amber line traces the inside of each mountain range on the east and west edges. Fly along it to slide around the slope. Mountains and tall towers stop aircraft and fire in both directions. Low and mid-rise buildings provide cover you can fly over. A white bar above each civilian building shows its remaining health. Buildings collapse after two to six hits, opening a path through the wreckage.
+The red perimeter marks the limit of each 2,400 × 1,920 arena. A fine amber line traces the inside of each mountain range on the east and west edges. Fly along it to slide around the slope. Mountains and tall towers stop aircraft and fire in both directions. Low and mid-rise buildings provide cover you can fly over. Buildings collapse after two to six hits, opening a path through the wreckage.
 
 Follow cyan power lines to disable shields. Destroy factories and hangars to interrupt reinforcements. Shoot down homing missiles and keep clear of a generator’s field. Breaking the generator sends a damaging pulse outward. Lure enemies into the wake and dash through it to escape.
 
