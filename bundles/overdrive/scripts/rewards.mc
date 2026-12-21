@@ -126,7 +126,7 @@ extend Sortie {
                 p.h.inspecting = j as i32 + 1;
                 return;
             }
-            if p.h.shop & bit != 0 || p.h.credits < PRICES[j] {
+            if !p.h.market_block(j).is_empty() {
                 return;
             }
             p.h.credits -= PRICES[j];

@@ -474,15 +474,10 @@ extend Deck {
                 ][j],
                 WHITE,
             );
-            ok = h.shop & (2 << j) == 0 && h.credits >= cost;
+            let reason = h.market_block(j);
+            ok = reason.is_empty();
             wallet(ui, Rect::new(x, a.bottom() - 103., w, 32.), 9, @format("{} Credits", cost));
-            label = if h.shop & (2 << j) != 0 {
-                "Sold".into()
-            } else if ok {
-                "Buy".into()
-            } else {
-                "Insufficient Credits".into()
-            };
+            label = if ok { "Buy".into() } else { reason.into() };
         } else if kind == 11 {
             ui.unit_showcase(
                 index,

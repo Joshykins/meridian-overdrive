@@ -28,6 +28,8 @@ extend Sortie {
                 | i32::from(e.exposed > 0) << 10;
             if e.kind == BATTERY {
                 v.aux |= e.cd.clamp(0, 255) << 16;
+            } else if e.kind == WALL {
+                v.aux |= self.wall_joins(j) << 16;
             }
             for m in @e.marks {
                 v.aux |= i32::from(m.tag > 0) << 11

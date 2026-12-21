@@ -21,7 +21,7 @@ const CIVIC: [[literal; 9]; 3] = [
         "edict_city_relay",
         "edict_city_lodge",
         "edict_city_square_lamp",
-        "edict_city_charter",
+        "edict_city_canon",
     ],
     [
         "regency_city_stack",
@@ -77,7 +77,7 @@ fn city_block(
     let side = if v.x < 800 { 1. } else { -1. };
     let angle = if v.aux == 5 { heading + angles::FRAC_PI_2 } else { heading };
     add(v.aux as usize, 0., 0., angle, 0);
-    if v.aux == 3 && v.kind == 32 {
+    if matches(v.aux, 1 | 3 | 8) && v.kind == 32 {
         add(7, side * s * 1.58, s * 0.94, heading, 1);
         add(7, side * s * 1.58, -s * 0.94, heading, 2);
     }

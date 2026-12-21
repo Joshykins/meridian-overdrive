@@ -1,5 +1,37 @@
 // Run inside the game guest, using the normal damage and objective handlers.
+fn wall_checks(course: i32) {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
+    s.pilots.push(Pilot::default());
+    let centre = Pos(560, 400);
+    let across = course + 16384;
+    s.wall(centre, course);
+    assert(s.foes.len() == 3);
+    assert(s.wall_joins(0) == 1 && s.wall_joins(1) == 17 && s.wall_joins(2) == 16);
+    assert(wall_mask(s.wall_joins(0), 0, 3) == 1 && wall_mask(s.wall_joins(0), 2, 3) == 17);
+    assert(wall_mask(s.wall_joins(2), 2, 3) == 16);
+    for d in -80..=80 {
+        assert(s.foes.iter().any(|e| e.touches(centre.go(course, d), 0)));
+    }
+    assert(!s.foes[1].touches(centre.go(across, WALL_TILE / 2 + 1), 0));
+    // Even the piercing round that makes the breach is absorbed. The
+    // following shot passes through the gap to the unprotected patrol.
+    s.spawn(PATROL, centre.go(across, 56), true, None);
+    for shot in 0..3 {
+        s.launch(0, ATTACK, centre.go(across, -56), across, 48, 4, 15, 235, 60, false);
+        for _ in 0..4 { s.firearms(); }
+        if shot == 0 { assert(s.foes[1].hp > 0 && s.foes[1].hp < s.foes[1].max); }
+        if shot == 1 {
+            assert(s.foes[1].hp <= 0 && s.foes[3].hp == s.foes[3].max);
+            assert(s.wall_joins(0) == 0 && s.wall_joins(2) == 0);
+        }
+    }
+    assert(s.foes[3].hp <= 0 && s.foes[0].hp == s.foes[0].max && s.foes[2].hp == s.foes[2].max);
+    s.wall(centre.go(course, 160), course);
+    assert(s.wall_joins(2) == 1 && s.wall_joins(4) == 17);
+}
 fn encounter_checks() {
+    wall_checks(0);
+    wall_checks(16384);
     let mut s = Box::new(Sortie {
         difficulty: 100, pace: 100, budget: 160, seed: 147, ..Default::default()
     });

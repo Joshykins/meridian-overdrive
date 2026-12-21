@@ -53,7 +53,12 @@ fn terrain_checks() {
     assert(s.foes.iter().filter(|e| e.kind == PATROL).count() == 3);
     assert(s.b.targets == 3);
     assert(s.peaks.iter().all(|@(q, _)| !approach(q)));
-    assert(s.peaks.iter().filter(|@(_, r)| *r >= 80).count() == 4);
+    assert(s.peaks.len() == 18);
+    for slope in s.peaks.chunks(9) {
+        for pair in slope.windows(2) {
+            assert(pair[0].0.near(pair[1].0, pair[0].1 + pair[1].1 - 1));
+        }
+    }
     assert(s.foes[0].max == 25200 && s.foes[1].max == 42000);
     for _ in 0..3 {
         s.damage(0, 1, 23500, 0, false);

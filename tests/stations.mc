@@ -53,8 +53,15 @@ fn spatial() {
         s.pilots[0].input.value = CONFIRM | USE;
         s.advance();
         assert(s.pilots[0].h.credits == before);
+        if j == 0 {
+            s.pilots[0].h.hp = s.pilots[0].h.max;
+            s.advance();
+            assert(s.pilots[0].h.credits == before && s.pilots[0].h.shop & 2 == 0);
+            s.pilots[0].h.hp -= 3500;
+        }
         s.advance();
         assert(s.pilots[0].h.credits == before - PRICES[j]);
+        if j == 0 { assert(s.pilots[0].h.hp == s.pilots[0].h.max); }
         s.pilots[0].h.installing = 0;
         if j > 0 {
             let p = ~s.pilots[0];

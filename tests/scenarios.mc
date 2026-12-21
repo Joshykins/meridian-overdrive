@@ -26,7 +26,7 @@ fn check_profile() -> HostResult<()> {
     }
     Ok(())
 }
-// Walk the full collision perimeter, fly over the city and fire on a hangar.
+// Bank around the northern spur, fly over the city and fire on a hangar.
 fn detour(seed: u32) {
     let mut s = Box::new(Sortie { seed, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
@@ -34,21 +34,22 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let wall = s.peaks[0].0;
+    let (wall, radius) = s.peaks[0];
     let city = s.city.iter().find(|v| v.kind == CIVILIAN && !matches(v.aux, 1 | 8)).unwrap();
     let low = Pos(city.x, city.y);
     assert(s.blocked(wall, true) && s.blocked(wall, false));
     assert(!s.blocked(low, true) && !s.blocked(low, false));
     let p = ~s.pilots[0];
-    p.h.x = wall.0 - 80;
-    p.h.y = wall.1;
-    for (key, n) in [(4, 8), (2, 16), (8, 8)] {
-        for _ in 0..n {
-            s.pilots[0].input.value = CONFIRM | key;
-            s.fly(0);
-        }
+    p.h.x = wall.0 + 40;
+    p.h.y = wall.1 - radius - 70;
+    p.input.value = CONFIRM | 8;
+    for _ in 0..12 {
+        let previous = s.pilots[0].pos();
+        s.fly(0);
+        let next = s.pilots[0].pos();
+        assert(next != previous && !screened(@s.peaks, previous, next, 14));
     }
-    assert(s.pilots[0].pos() == Pos(wall.0 + 80, wall.1));
+    assert(s.pilots[0].h.x > wall.0 + 40);
     let p = ~s.pilots[0];
     p.h.x = low.0 - 80;
     p.h.y = low.1;
@@ -59,8 +60,7 @@ fn detour(seed: u32) {
     assert(s.pilots[0].pos() == Pos(low.0 + 80, low.1));
     let j = s.foes.iter().position(|e| e.kind == HANGAR_PAD).unwrap();
     let aim = s.foes[j].pos;
-    // The neighbouring lot can itself be a peak. Approach along the
-    // diagonal corridor between lots instead of spawning in that peak.
+    // Approach along the diagonal corridor between neighbouring lots.
     let p = ~s.pilots[0];
     p.h.x = aim.0 + 80;
     p.h.y = aim.1 + 120;
@@ -183,7 +183,19 @@ fn survey(n: i32) {
     let peaks = s.peaks.clone();
     for @(q, r) in @peaks {
         assert(s.blocked(q, true) && s.blocked(q, false));
-        assert(!s.blocked(Pos(q.0 + r + 1, q.1), false));
+        assert(q.0 + r < 0 || q.0 - r > 1600);
+    }
+    if s.b.coast() != OCEAN {
+        // The ridges meet the map boundary continuously. Both approaches
+        // stay open even for the largest incoming frigate.
+        for y in [NORTH + 85, SOUTH - 85] {
+            assert(!screened(@peaks, Pos(WEST, y), Pos(EAST, y), 47));
+        }
+        for k in 0..=32 {
+            let y = 35 * k;
+            assert(s.blocked(Pos(WEST + 20, y), false));
+            assert(s.blocked(Pos(EAST - 20, y), false));
+        }
     }
     // No solid may interrupt even the edge of an interaction circle.
     for @(q, r) in peaks.iter().chain(@s.towers) {

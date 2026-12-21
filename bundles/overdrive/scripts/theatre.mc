@@ -2,6 +2,13 @@
 // Health and damage use hundredths. Grades occupy the high nibble of each card.
 import root::catalog::*;
 const RATE: i32 = 30;
+// A surveyed 160-point lot fits ten native 1×1 wall tiles.
+const WALL_TILE: i32 = 16;
+fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
+    let right = if index + 1 < count { 1 } else { joins & 1 };
+    let left = if index > 0 { 16 } else { joins & 16 };
+    right | left
+}
 // Keep the surveyed lots in place. The outer belt is open flanking airspace.
 const WEST: i32 = -400;
 const EAST: i32 = 2000;
@@ -247,6 +254,12 @@ extend PilotLog {
     }
     query shopping() -> bool {
         self.menu == 18
+    }
+    query market_block(j: usize) -> literal {
+        if self.shop & (2 << j) != 0 { "Sold" }
+        else if j == 0 && self.hp >= self.max { "Hull full" }
+        else if self.credits < PRICES[j] { "Insufficient Credits" }
+        else { "" }
     }
     query level(c: usize) -> u8 {
         self.cards[c / 15][c % 15]

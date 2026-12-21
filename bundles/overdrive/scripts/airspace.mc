@@ -129,7 +129,8 @@ extend Deck {
                 });
             }
             // Civilian debris already occupies its original city lot.
-            if civil {
+            // Keep a breached wall visibly open once its section falls.
+            if civil || v.aux == 50 {
                 continue;
             }
             if air && age >= duration && self.drawn_tick < start + duration && frame.events.len() < 128 {
@@ -236,7 +237,11 @@ extend Deck {
                 if v.kind == GROVE {
                     grove(~scenery, q, level, radius, self.map.region);
                 } else if v.kind == 15 && self.peaks_available {
-                    let height = level + radius * if self.map.region == 1 { 1.48 } else { 1.22 };
+                    // Vary the crest above the existing terrain. Limit its
+                    // elevation even on successive flights over the same coast.
+                    let fold = (v.y as f32 * 0.017 + v.x as f32 * 0.033).sin();
+                    let rise = radius * (1.65 + 0.43 * fold);
+                    let height = (level + rise).min(water + clearance + 66.);
                     summits.push(canvas::Peak { center: q, radius, height });
                 } else if edits.len() < 32 {
                     // Retain visible cover on hosts predating Request::Peaks.
@@ -324,6 +329,7 @@ extend Deck {
             let radius = match v.kind {
                 11 => HALF_LENGTH as f32,
                 17 => 27.,
+                50 => WALL_TILE as f32 * 0.5,
                 18 => if shard { 10. } else { 17. },
                 5..=7 | 9 => 30.,
                 _ => v.r as f32,
@@ -411,7 +417,27 @@ extend Deck {
             } else if v.kind == 11 && self.map.stage > 1 {
                 paint = enamel(if self.map.stage == 2 { GOLD } else { RED }, 0.28, 1.09);
             }
-            fx.painted_model(~frame, hull, Transform::default(), paint);
+            if v.kind == 50 {
+                let count = 2 * v.r / WALL_TILE;
+                let axis = direction(v.angle) * (unit * (1. - ratio));
+                for k in 0..count {
+                    let offset = k * WALL_TILE + WALL_TILE / 2 - v.r;
+                    let centre = pos + axis * offset as f32;
+                    // For a native 1×1 wall, gait[2] carries model-local links.
+                    // Bit k points k × 45° counterclockwise from local +X.
+                    // Rotating the row keeps +X (1) and −X (16) along its length.
+                    let links = wall_mask(v.aux >> 16, k, count);
+                    let tile = UnitInstance {
+                        unit_id: 0x0e000000 + v.id as u32 * 4 + k as u32,
+                        pos: centre.to_array(), prev_pos: centre.to_array(),
+                        gait: [0., 0., links as f32],
+                        ..hull
+                    };
+                    fx.painted_model(~frame, tile, Transform::default(), paint);
+                }
+            } else {
+                fx.painted_model(~frame, hull, Transform::default(), paint);
+            }
             if !pilot && !drone && v.aux & 512 != 0 {
                 frame.shields.push(ShieldInstance {
                     unit_id: id,
@@ -455,7 +481,9 @@ extend Deck {
         let lo = at(WEST, NORTH);
         let hi = at(EAST, SOUTH);
         perimeter(ui, lo, hi, at(h.x, h.y));
+        ridgelines(ui, @self.objects, lo, hi, z);
         for v in @self.objects {
+            if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
             let col = rgb(v.tint, 0.98);
@@ -483,7 +511,7 @@ extend Deck {
                     ui.dot(q + bore * (r + 4.), 2.2, rgb(WHITE, 1.));
                     continue;
                 }
-                0..=11 | 13 | 14 | 50..=55 | 57..=59 | 66 => {
+                0..=11 | 13 | 14 | 51..=55 | 57..=59 | 66 => {
                     if v.kind == 11 {
                         continue;
                     }
@@ -528,7 +556,6 @@ extend Deck {
                     );
                 }
                 32 | 43 | 44 => civilian_fx(ui, *v, q, r),
-                15 => mountain(ui, q, r, q.distance(at(h.x, h.y)) < r + 110. * z),
                 17 => {
                     let p = self.pilots[v.id as usize];
                     if p.hp == 0 {

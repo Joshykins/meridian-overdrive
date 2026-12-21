@@ -46,7 +46,7 @@ fn vitality(kind: i32) -> (i32, i32) {
         BATTERY => (650, 42),
         REACTOR => (700, 54),
         GENERATOR => (245, 34),
-        WALL => (180, 27),
+        WALL => (336, WALL_TILE * 3 / 2),
         LANCE => (340, 34),
         CORVETTE => (390, 46),
         DESTROYER => (760, 58),
@@ -119,7 +119,8 @@ extend Foe {
     query pose() -> (i32, i32) {
         match self.kind {
             AA | LANCE | BATTERY | CAPITAL => (0, self.face),
-            PLANT | WORKS | HANGAR_PAD | RADAR | REACTOR | GENERATOR | WALL => (0, 0),
+            PLANT | WORKS | HANGAR_PAD | RADAR | REACTOR | GENERATOR => (0, 0),
+            WALL => (self.course, 0),
             FREIGHT | BOAT | CORVETTE | DESTROYER | CRUISER | CARRIER | WALKER | FRIGATE =>
                 (self.course, self.face - self.course),
             _ => (self.face, 0),
@@ -134,6 +135,13 @@ extend Foe {
         x * d.0 + y * d.1 >= 0 && (x * d.1 - y * d.0).abs() <= (self.r + r) * 1024
     }
     query touches(pos: Pos, radius: i32) -> bool {
+        if self.kind == WALL {
+            let x = (pos.0 - self.pos.0).abs();
+            let y = (pos.1 - self.pos.1).abs();
+            let (along, across) = if self.course == 0 { (x, y) } else { (y, x) };
+            return Pos((along - self.r).max(0), (across - WALL_TILE / 2).max(0))
+                .near(Pos(0, 0), radius);
+        }
         if self.kind != CAPITAL {
             return pos.near(self.pos, self.r + radius);
         }
@@ -199,6 +207,34 @@ struct Round [copy] {
     grazed: u8,
 }
 extend Sortie {
+    // Three independently breachable sections of 3, 4 and 3 tiles. Damage
+    // belongs to a section so each breach is wide enough to shoot through.
+    update wall(centre: Pos, course: i32) {
+        if self.foes.len() + 3 > 60 { return; }
+        let end = WALL_TILE * 7 / 2;
+        for offset in [-end, 0, end] {
+            self.spawn(WALL, centre.go(course, offset), false, None);
+            let section = self.foes.last_mut().unwrap();
+            section.course = course;
+            if offset == 0 { section.r = WALL_TILE * 2; }
+        }
+    }
+    // Recompute the two end joins from live neighbours, including the
+    // next lot. Broken links revert to the wall model's closed end caps.
+    query wall_joins(j: usize) -> i32 {
+        let e = @self.foes[j];
+        let mut links = 0;
+        for other in @self.foes {
+            if other.kind != WALL || other.hp <= 0 || other.course != e.course { continue; }
+            let dx = other.pos.0 - e.pos.0;
+            let dy = other.pos.1 - e.pos.1;
+            let (along, across) = if e.course == 0 { (dx, dy) } else { (dy, dx) };
+            if across == 0 && along.abs() == e.r + other.r {
+                links |= if along > 0 { 1 } else { 16 };
+            }
+        }
+        links
+    }
     update spawn(kind: i32, pos: Pos, objective: bool, power: Option<usize>) {
         if self.foes.len() >= 60 {
             return;
@@ -224,6 +260,38 @@ extend Sortie {
             supply: 3,
             ..Default::default()
         });
+    }
+    // Two connected ridgelines grow in from the western and eastern cliffs.
+    // The end spurs taper back to the boundary, leaving both ingress lanes
+    // open. Neighbouring slopes overlap even on the narrowest survey.
+    update ridges() {
+        let coast = self.b.coast();
+        if coast == OCEAN { return; }
+        let mut seed = roll(~self.seed, 65536) as u32;
+        let stretch = match coast {
+            2..=5 => 100,
+            8 | 9 => 140,
+            _ => 123,
+        };
+        for (edge, inward) in [(WEST, 1), (EAST, -1)] {
+            for k in 0..9 {
+                // Six high points and twelve shoulders. At the largest
+                // world scale their footprints fit 6*16² + 12*14² samples.
+                let base = if matches(k, 2 | 4 | 6) {
+                    136 + roll(~seed, 14)
+                } else {
+                    120 + roll(~seed, 10)
+                };
+                let radius = base * stretch / 100;
+                let inset = if k == 0 || k == 8 {
+                    0
+                } else {
+                    (radius * (41 + roll(~seed, 35)) / 100).min(304 - radius)
+                };
+                let y = 140 * k + roll(~seed, 15) - 7;
+                self.peaks.push((Pos(edge + inward * inset, y), radius));
+            }
+        }
     }
     update enter(mission: i32, reward: i32) {
         self.b.region = BOSS_ROOMS.iter().position(|@n| self.b.room <= n).unwrap_or(4) as i32;
@@ -266,6 +334,7 @@ extend Sortie {
             p.repeat = 0;
         }
         self.routes();
+        self.ridges();
         if mission == 9 || mission == 8 {
             self.districts(@[]);
         }
@@ -342,7 +411,7 @@ extend Sortie {
             pitch: 160,
             clearance: 34,
             budget: tags.len() as u16,
-            obstacles: (5 + roll(~self.seed, 4)) as u8,
+            obstacles: 0,
         };
         let plan = recipe.generate(self.seed, @sites).unwrap();
         // Keep the recipe's dependencies and seed, then fit its plan to
@@ -373,9 +442,8 @@ extend Sortie {
                 let wish = Pos(base.0 + [0, -160, 160][side], base.1 + 160);
                 if let Some(q) = self.parcel(@occupied, wish, wish, WALL) {
                     occupied.push(q);
-                    for x in [-54, 0, 54] {
-                        self.spawn(WALL, Pos(q.0 + x, q.1), false, None);
-                    }
+                    let flank = (q.0 - base.0).abs() > (q.1 - base.1).abs();
+                    self.wall(q, if flank { 16384 } else { 0 });
                 }
             }
         }
@@ -385,25 +453,6 @@ extend Sortie {
             + if reward == 19 { 3 } else { 0 }
             + (tags.len() as i32 + 3 + tier) * self.b.pressure / 5;
         self.escort(wings, true);
-        // Narrow wooded passes alternate with open urban corridors.
-        let count = match mission {
-            2 | 4 => 2,
-            6 | 7 => 8,
-            _ => 5,
-        };
-        for (x, y, _) in plan.terrain.into_iter().take(count) {
-            let want = Pos(x, y);
-            if let Some(q) = self.parcel(@occupied, want, want, -1) {
-                self.peaks.push((q, 58));
-                occupied.push(q);
-            }
-        }
-        // Four larger outcrops on the new approaches. The north row
-        // leaves room for reinforcement ingress and the full gate line.
-        for (x, y) in [(240, -130), (1360, -130), (240, 1220), (1360, 1220)] {
-            let q = Pos(x + roll(~self.seed, 241) - 120, y);
-            self.peaks.push((q, 80 + roll(~self.seed, 29)));
-        }
         self.districts(@occupied);
         self.remaining = SURVIVAL * 100 / self.pace;
         if self.foes.iter().any(|f| f.kind == RADAR) && roll(~self.seed, 2) == 0 {
@@ -418,8 +467,7 @@ extend Sortie {
             let lot = coast[n / 10].as_bytes()[n % 10];
             let q = Pos(80 + 160 * (n % 10) as i32, 240 + 160 * (n / 10) as i32);
             let mobile = matches(kind, PATROL | ACE | GIANT | SHRIKE | GUNSHIP | FRIGATE);
-            if (kind == -1 && (approach(q) || self.peaks.iter().any(|@(c, _)| q.near(c, 230))))
-                || (!mobile && lot == 46) {
+            if !mobile && lot == 46 {
                 continue;
             }
             let major = matches(kind, WORKS | HANGAR_PAD);
@@ -445,7 +493,11 @@ extend Sortie {
             }) {
                 continue;
             }
-            if self.foes.iter().any(|e| e.pos.near(q, e.r + clearance)) {
+            // Distinct surveyed wall lots may meet edge to edge. The used
+            // lot check above already prevents them occupying the same tile.
+            if self.foes.iter().any(|e| {
+                !(kind == WALL && e.kind == WALL) && e.pos.near(q, e.r + clearance)
+            }) {
                 continue;
             }
             best = Some(q);
@@ -517,7 +569,7 @@ extend Sortie {
         let normal = c.aim(p);
         let speed = p.dist(q).isqrt().max(1);
         for sign in [side, -side] {
-            for bend in [16384, 14336, 11264] {
+            for bend in [16384, 14336, 11264, 8192, 4096] {
                 let v = p.go(normal + sign * bend, speed);
                 if (WEST + edge..=EAST - edge).contains(@v.0)
                     && (NORTH + edge..=SOUTH - edge).contains(@v.1)

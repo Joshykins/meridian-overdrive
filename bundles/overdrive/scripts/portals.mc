@@ -202,7 +202,9 @@ extend Deck {
             if h.shopping() && !sold {
                 if hot {
                     ui.label_fit(q.x, a.y + 37., w - 10., pen::CAPTION_TEXT,
-                        if h.inspecting == 0 { "E   /   Inspect" } else { "E   /   Buy" });
+                        if h.inspecting == 0 { "E   /   Inspect" }
+                        else if h.market_block(j).is_empty() { "E   /   Buy" }
+                        else { h.market_block(j) });
                 } else {
                     wallet(ui, Rect::new(a.x + 5., a.y + 26., w - 10., 24.), 9,
                         @format("{} Credits", PRICES[j]));
