@@ -502,7 +502,7 @@ extend Sortie {
                 if !b.reflect {
                     for @k in @guided {
                         let s = ~self.shots[k];
-                        if s.speed > 0 && screened(@[(s.pos, 14)], b.pos, next, b.r)
+                        if s.speed > 0 && touches(b.pos, next, s.pos, b.r + 14)
                             && !screened(@self.peaks, next, s.pos, 0)
                         {
                             s.speed = 0;

@@ -221,9 +221,16 @@ extend Deck {
         let mut summits = List::new();
         let mut surface = 0;
         for v in @self.objects {
-            let q = at(Vec2::new(v.x as f32, v.y as f32));
+            if v.kind == 15 && v.r == 0 { continue; }
+            let mut q = at(Vec2::new(v.x as f32, v.y as f32));
             if matches(v.kind, 34 | 15 | GROVE) {
-                let radius = unit * v.r as f32;
+                let mut radius = unit * v.r as f32;
+                if v.kind == 15 {
+                    // Seat the summit behind its spur. The 24 footprints
+                    // each cost at most 13² samples on the 8 m grid.
+                    radius = (unit * (57. + v.r as f32 * 0.37)).min(48.);
+                    q.x += if v.x < (WEST + EAST) / 2 { -radius } else { radius };
+                }
                 if q.min_element() < radius || (size - q).min_element() < radius {
                     continue;
                 }
@@ -240,7 +247,7 @@ extend Deck {
                     // Vary the crest above the existing terrain. Limit its
                     // elevation even on successive flights over the same coast.
                     let fold = (v.y as f32 * 0.017 + v.x as f32 * 0.033).sin();
-                    let rise = radius * (1.65 + 0.43 * fold);
+                    let rise = radius * (1.88 + 0.72 * fold);
                     let height = (level + rise).min(water + clearance + 66.);
                     summits.push(canvas::Peak { center: q, radius, height });
                 } else if edits.len() < 32 {

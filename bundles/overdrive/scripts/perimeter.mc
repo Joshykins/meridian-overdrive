@@ -97,59 +97,58 @@ fn restriction(ui: ~Ui, q: Vec2, r: f32, near: bool) {
         ui.arc(q, r, a - span, a + span, 1.4, rgb(0xffcf7e, if near { 1. } else { 0.74 }));
     }
 }
-// Each flank is a connected chain ending at the map edge. Take the
-// furthest exposed chord at each height, including the pilot's clearance.
-// Work in arena coordinates so camera movement never re-seeds the stripes.
+// A swept pilot touches either a face translated along its normal or
+// the clearance arc at a vertex. Trace their outer envelope, so a cut
+// narrower than the fighter never advertises a way through.
 fn ridgelines(ui: ~Ui, objects: @[Glyph], lo: Vec2, hi: Vec2, zoom: f32, pilot: Vec2, time: f32) {
-    for (edge, side, pixel) in [(WEST, 1, lo.x), (EAST, -1, hi.x)] {
-        let slopes = objects.iter()
+    let radius = PILOT_CLEARANCE as f32;
+    for (edge, side, pixel) in [(WEST, 1., lo.x), (EAST, -1., hi.x)] {
+        let reach = pixel + side * (RIDGE_REACH as f32 + radius) * zoom;
+        if pixel.min(reach) > ui.size.x + 40. || pixel.max(reach) < -40. { continue; }
+        let slope = objects.iter()
             .filter(|v| v.kind == 15 && (v.x - edge).abs() < (EAST - WEST) / 2)
-            .map(|v| ((v.x - edge) * side, v.y, v.r + PILOT_CLEARANCE))
+            .map(|v| Vec2::new((v.x - edge) as f32 * side, v.y as f32))
             .collect::<List<_>>();
-        let Some(depth) = slopes.iter().map(|@(x, _, r)| x + r).max() else { continue; };
-        let reach = pixel + side as f32 * depth as f32 * zoom;
-        if pixel.min(reach) > ui.size.x + 24. || pixel.max(reach) < -24. { continue; }
-        let top = slopes.iter().map(|@(_, y, r)| y - r).min().unwrap();
-        let bottom = slopes.iter().map(|@(_, y, r)| y + r).max().unwrap();
-        let steps = (bottom - top + 5) / 6;
-        let sample = |y: f32| {
-            let mut depth = -1.;
-            let mut peak = 0;
-            for (i, @(x, cy, r)) in slopes.iter().enumerate() {
-                let chord = (r * r) as f32 - (y - cy as f32).powi(2);
-                if chord >= 0. {
-                    let reach = x as f32 + chord.sqrt();
-                    if reach > depth {
-                        depth = reach;
-                        peak = i;
-                    }
-                }
+        if slope.is_empty() { continue; }
+        let top = slope[0].y - radius;
+        let bottom = slope[slope.len() - 1].y + radius;
+        let steps = ((bottom - top) / 2.).ceil() as usize;
+        let step = (bottom - top) / steps as f32;
+        let mut depths = list[0f32; steps + 1];
+        for @a in @slope {
+            let first = ((a.y - radius - top) / step).ceil() as usize;
+            let last = (((a.y + radius - top) / step) as usize).min(steps);
+            for j in first..=last {
+                let dy = top + j as f32 * step - a.y;
+                let dx = (radius * radius - dy * dy).max(0.).sqrt();
+                depths[j] = depths[j].max(a.x + dx);
             }
-            (peak, Vec2::new(
-                pixel + side as f32 * depth * zoom,
-                lo.y + (y - NORTH as f32) * zoom,
-            ))
-        };
-        let mut line = List::new();
-        let mut last_y = top as f32;
-        let (mut last_peak, start) = sample(last_y);
-        line.push(start);
-        for j in 1..=steps {
-            // Cluster samples near the two nearly horizontal end caps.
-            let t = 0.5 - 0.5 * (angles::PI * j as f32 / steps as f32).cos();
-            let y = top as f32 + (bottom - top) as f32 * t;
-            let (peak, point) = sample(y);
-            // Refine the notch wherever a different slope takes over.
-            if peak != last_peak {
-                for k in 1..5 {
-                    line.push(sample(last_y + (y - last_y) * (k as f32 / 5.)).1);
-                }
-            }
-            line.push(point);
-            last_y = y;
-            last_peak = peak;
         }
-        ridge_warning(ui, @line, side as f32, zoom, pilot, time);
+        for pair in slope.windows(2) {
+            let delta = pair[1] - pair[0];
+            let a = pair[0] - delta.normalize().perp() * radius;
+            let first = ((a.y - top) / step).ceil() as usize;
+            let last = ((a.y + delta.y - top) / step) as usize;
+            for j in first..=last {
+                let dy = top + j as f32 * step - a.y;
+                depths[j] = depths[j].max(a.x + delta.x * dy / delta.y);
+            }
+        }
+        // Retain the fine samples at corners. Along straight faces one
+        // in three is enough for the glow, ticks and ship clearance.
+        let mut line = List::new();
+        for (j, @depth) in depths.iter().enumerate() {
+            if j % 3 != 0 && j < steps
+                && (depths[j - 1] + depths[j + 1] - 2. * depth).abs() < 0.001
+            {
+                continue;
+            }
+            line.push(Vec2::new(
+                pixel + side * depth * zoom,
+                lo.y + (top + j as f32 * step - NORTH as f32) * zoom,
+            ));
+        }
+        ridge_warning(ui, @line, side, zoom, pilot, time);
     }
 }
 
@@ -157,7 +156,7 @@ fn ridgelines(ui: ~Ui, objects: @[Glyph], lo: Vec2, hi: Vec2, zoom: f32, pilot: 
 // the flight limit even as the camera zooms out to show both flanks.
 fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time: f32) {
     let bright = 0xffffff;
-    let scale = zoom.clamp(0.58, 1.);
+    let scale = zoom.clamp(0.43, 1.);
     let mut band = List::new();
     let mut rim = List::new();
     let mut distance = 180.;
@@ -166,8 +165,8 @@ fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time
     for (i, @q) in line.iter().enumerate() {
         // Average the normal across a bend to keep the wide strokes
         // from folding over themselves at a sharp join.
-        let a = line[i.saturating_sub(4)];
-        let b = line[(i + 4).min(line.len() - 1)];
+        let a = line[i.saturating_sub(2)];
+        let b = line[(i + 2).min(line.len() - 1)];
         let normal = (b - a).normalize().perp() * side;
         band.push(q + normal * (12.5 * scale));
         rim.push(q - normal * 2.);
@@ -208,7 +207,7 @@ fn ridge_warning(ui: ~Ui, line: @[Vec2], side: f32, zoom: f32, pilot: Vec2, time
             let normal = (q - line[i - 1].lerp(line[i], t)).normalize();
             // Leave the fighter's wings and muzzle clear while sliding.
             let fade = ((q.distance(pilot) / zoom - 36.) / 32.).clamp(0., 1.);
-            warning_slash(ui, q, normal, scale, bright, (0.58 + 0.24 * near) * fade);
+            warning_slash(ui, q, normal, scale * 0.9, bright, (0.58 + 0.24 * near) * fade);
             next += pitch;
         }
         if tick < length {

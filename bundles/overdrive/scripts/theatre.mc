@@ -10,6 +10,10 @@ fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
     right | left
 }
 // Keep the surveyed lots in place. The outer belt is open flanking airspace.
+const RIDGE_REACH: i32 = 324;
+const RIDGE_CRESTS: usize = 12;
+// Two wall anchors and two shoulders between each pair of crests.
+const RIDGE_POINTS: usize = 3 * RIDGE_CRESTS;
 const PILOT_CLEARANCE: i32 = 14;
 const WEST: i32 = -400;
 const EAST: i32 = 2000;

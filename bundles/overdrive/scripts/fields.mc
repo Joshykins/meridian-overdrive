@@ -90,7 +90,7 @@ extend Sortie {
                     let perch = pos.go(self.t.wrapping_mul(750) + k as i32 * 25033, 26);
                     let next = if s.pos.near(perch, 9) { perch } else { s.pos.go(s.pos.aim(perch), 9) };
                     if next.inside() && !screened(@self.peaks, s.pos, next, 8)
-                        && !screened(@self.towers, s.pos, next, 8)
+                        && !disc_hit(@self.towers, s.pos, next, 8)
                     {
                         s.pos = next;
                     }
@@ -261,7 +261,7 @@ extend Sortie {
                         let pull = q.go(q.aim(z.pos), if h.has(HEAVY_CORE) { 6 } else { 3 });
                         if matches(e.kind, ENGINEER | PATROL | FREIGHT | ACE | SHRIKE | GUNSHIP)
                             && !screened(@self.peaks, q, pull, e.r)
-                            && !screened(@self.towers, q, pull, e.r)
+                            && !disc_hit(@self.towers, q, pull, e.r)
                         {
                             self.foes[j].pos = pull;
                         }

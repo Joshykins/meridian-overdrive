@@ -163,33 +163,6 @@ extend Foe {
         Pos(x, y).near(Pos(along, 0), self.r + radius)
     }
 }
-// Test the full segment against each circular summit, including grazing hits.
-// Stay in integer arena coordinates so every pilot gets the same cover.
-// Square the perpendicular distance in i64 only after the cheap box reject.
-fn screened(peaks: @[(Pos, i32)], from: Pos, to: Pos, margin: i32) -> bool {
-    let dx = to.0 - from.0;
-    let dy = to.1 - from.1;
-    let len = dx * dx + dy * dy;
-    peaks.iter().any(|@(c, r)| {
-        let rr = r + margin;
-        if c.0 < from.0.min(to.0) - rr || c.0 > from.0.max(to.0) + rr
-            || c.1 < from.1.min(to.1) - rr || c.1 > from.1.max(to.1) + rr
-        {
-            return false;
-        }
-        let x = c.0 - from.0;
-        let y = c.1 - from.1;
-        let along = x * dx + y * dy;
-        if along <= 0 {
-            return c.near(from, rr);
-        }
-        if along >= len {
-            return c.near(to, rr);
-        }
-        let cross = (x * dy - y * dx) as i64;
-        cross * cross <= (rr * rr) as i64 * len as i64
-    })
-}
 // Only military sites disappear on a clear. Keep permanent cover off
 // the gate aprons and the three landing pads used between encounters.
 fn approach(q: Pos) -> bool {
@@ -260,38 +233,6 @@ extend Sortie {
             supply: 3,
             ..Default::default()
         });
-    }
-    // Two connected ridgelines grow in from the western and eastern cliffs.
-    // The end spurs taper back to the boundary, leaving both ingress lanes
-    // open. Neighbouring slopes overlap even on the narrowest survey.
-    update ridges() {
-        let coast = self.b.coast();
-        if coast == OCEAN { return; }
-        let mut seed = roll(~self.seed, 65536) as u32;
-        let stretch = match coast {
-            2..=5 => 100,
-            8 | 9 => 140,
-            _ => 123,
-        };
-        for (edge, inward) in [(WEST, 1), (EAST, -1)] {
-            for k in 0..9 {
-                // Six high points and twelve shoulders. At the largest
-                // world scale their footprints fit 6*16² + 12*14² samples.
-                let base = if matches(k, 2 | 4 | 6) {
-                    136 + roll(~seed, 14)
-                } else {
-                    120 + roll(~seed, 10)
-                };
-                let radius = base * stretch / 100;
-                let inset = if k == 0 || k == 8 {
-                    0
-                } else {
-                    (radius * (41 + roll(~seed, 35)) / 100).min(304 - radius)
-                };
-                let y = 140 * k + roll(~seed, 15) - 7;
-                self.peaks.push((Pos(edge + inward * inset, y), radius));
-            }
-        }
     }
     update enter(mission: i32, reward: i32) {
         self.b.region = BOSS_ROOMS.iter().position(|@n| self.b.room <= n).unwrap_or(4) as i32;
@@ -545,24 +486,26 @@ extend Sortie {
             // A tower needs a full lot, plus a through lane for the larger
             // walkers. Short buildings shelter ships without trapping them.
             let tower = lot == 88 && (blocks == 1 || (blocks > 1 && plan >= 74))
-                && !self.peaks.iter().chain(@self.towers).any(|@(c, r)| q.near(c, r + 172));
+                && !screened(@self.peaks, q, q, 172)
+                && !self.towers.iter().any(|@(c, r)| q.near(c, r + 172));
             let style = if tower { 74 + plan % 26 } else { plan % 74 };
             self.block(q, n as i32, style);
             blocks += 1;
         }
     }
     query blocked(p: Pos, air: bool) -> bool {
-        self.peaks.iter().any(|@(c, r)| p.near(c, r + if air { PILOT_CLEARANCE } else { 0 }))
+        screened(@self.peaks, p, p, if air { PILOT_CLEARANCE } else { 0 })
             || (air && self.towers.iter().any(|@(c, r)| p.near(c, r + PILOT_CLEARANCE)))
     }
     // Use the tangent on the side closest to the requested heading. Sweep
     // every candidate segment so a dash cannot tunnel through a narrow rim.
     query glide(p: Pos, q: Pos, margin: i32, edge: i32) -> Pos {
         if p == q { return p; }
-        let obstacles = self.peaks.iter().chain(@self.towers).copied();
-        let hit = obstacles.filter(|@v| screened(@[v], p, q, margin))
-            .min_by_key(|@(c, _)| p.dist(c));
-        let Some((c, _)) = hit else { return q; };
+        let hit = ridge_contact(@self.peaks, p, q, margin).or_else(|| {
+            self.towers.iter().copied().filter(|@(c, r)| touches(p, q, c, r + margin))
+                .min_by_key(|@(c, _)| p.dist(c)).map(|v| v.0)
+        });
+        let Some(c) = hit else { return q; };
         let dx = q.0 - p.0;
         let dy = q.1 - p.1;
         let side = if (p.0 - c.0) * dy >= (p.1 - c.1) * dx { 1 } else { -1 };
@@ -574,7 +517,7 @@ extend Sortie {
                 if (WEST + edge..=EAST - edge).contains(@v.0)
                     && (NORTH + edge..=SOUTH - edge).contains(@v.1)
                     && !screened(@self.peaks, p, v, margin)
-                    && !screened(@self.towers, p, v, margin)
+                    && !disc_hit(@self.towers, p, v, margin)
                 {
                     return v;
                 }

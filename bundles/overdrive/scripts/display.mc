@@ -7,8 +7,12 @@ extend Sortie {
     query publish() -> HostResult<()> {
         let logs = self.pilots.iter().map(|p| p.h).collect::<List<_>>();
         let mut out = self.city.clone();
-        for @(q, r) in @self.peaks {
-            out.push(q.glyph(15, r, 0xffce76));
+        // Each crest anchors a terrain edit. Intermediate vertices carry
+        // just the rock outline, in the same order used by collision.
+        for (i, @q) in self.peaks.iter().enumerate() {
+            let crest = i % 3 == 1;
+            let depth = (q.0 - WEST).min(EAST - q.0);
+            out.push(q.glyph(15, if crest { depth } else { 0 }, 0));
         }
         for (j, e) in self.foes.iter().enumerate() {
             if e.hp <= 0 {
