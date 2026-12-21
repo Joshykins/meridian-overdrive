@@ -54,7 +54,10 @@ extend Deck {
                 v |= n;
             }
         }
-        if (input.down || input.pressed) && self.pilots[self.local].menu == 0 {
+        if input.key(KeyR) && self.pilots[self.local].menu != 0 {
+            self.action = 4;
+        }
+        if input.pressed {
             v |= SHOOT;
         }
         self.keys = v;
@@ -65,15 +68,16 @@ extend Deck {
         } else {
             (ui.cursor - ui.size * 0.5) / self.zoom + self.focus
         };
+        // Keep taps latched until sampled, but sample the held state on every
+        // step. Multiple simulation steps may share one input frame.
+        let held = if ui.interactive && !ui.input.focus_lost && !self.paused
+            && ui.input.down { SHOOT } else { 0 };
         let cmd = Command {
-            bits: (self.keys | CONFIRM | (take(~self.action) << 10)) as u16,
+            bits: (self.keys | held | CONFIRM | (take(~self.action) << 10)) as u16,
             x: q.x.clamp(-2000., 3600.) as i16,
             y: q.y.clamp(-2000., 3120.) as i16,
         };
-        self.keys &= !(ROLL | CAST | USE);
-        if !ui.input.down {
-            self.keys &= !SHOOT;
-        }
+        self.keys &= !(ROLL | CAST | USE | SHOOT);
         cmd
     }
     update pump(ui: @Ui) -> Result<(), String> {

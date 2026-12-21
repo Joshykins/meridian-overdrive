@@ -48,12 +48,28 @@ fn icon(k: usize) -> u8 {
         _ => glyphs[s][(f + f / 4) % 4],
     }
 }
-fn insignia(ui: ~Ui, area: Rect, k: usize, hot: bool) {
+// Live portraits share four square renderer targets across the entire HUD.
+fn sponsor_unit(ui: ~Ui, index: usize, s: usize, area: Rect) {
+    let d = area.h.min(area.w);
+    let square = Rect::new(area.x + (area.w - d) * 0.5, area.mid_y() - d * 0.5, d, d);
+    ui.unit_showcase(index, PATRONS[s], square, -0.67 + 0.25 * (ui.time * 0.8 + s as f32).sin());
+}
+fn wallet(ui: ~Ui, area: Rect, kind: usize, text: @str) {
+    let tint = reward_color(kind);
+    let d = (area.h * 0.32).min(11.);
+    let pad = d + 9.;
+    ui.fill_cut(area, 6., rgb(0x06111d, 0.98));
+    ui.fill_cut(area, 6., rgb(tint, 0.12));
+    ui.hline(area.x + 6., area.bottom() - 1., area.w - 12., rgb(tint, 0.64));
+    reward_seal(ui, Vec2::new(area.x + pad, area.mid_y()), d, kind, tint);
+    ui.label_fit_left(area.x + pad * 2., area.mid_y(), area.w - pad * 2. - 6., pen::VALUE.tone(tint), text);
+}
+fn insignia(ui: ~Ui, area: Rect, k: usize, hot: bool, index: usize) {
     let [s, t] = CARDS[k].owners;
     let tone = PAINT[s];
     let other = if s != t { PAINT[t] } else { 0x284662 };
-    let o = Vec2::new(area.x + area.w * 0.5, area.mid_y());
-    let radius = area.h * 0.31;
+    let o = Vec2::new(area.x + area.w * 0.75, area.mid_y());
+    let radius = (area.h * 0.255).min(area.w * 0.135);
     let time = ui.time * 0.48 + k as f32 * 0.13;
     engraving(ui, area, s, hot);
     let _clip = ui.clip_begin(area);
@@ -97,6 +113,14 @@ fn insignia(ui: ~Ui, area: Rect, k: usize, hot: bool) {
             );
         }
     }
+    // An offer always has one live slot. A Duo alternates its two owners.
+    let sponsor = if s == t || (ui.time * 0.4) as i32 % 2 == 0 { s } else { t };
+    let width = area.w * 0.59;
+    let model = Vec2::new(area.x + width * 0.5, area.mid_y());
+    for n in 0..4 {
+        ui.dot(model, area.h * (0.37 + n as f32 * 0.065), rgb(DARK, 0.11));
+    }
+    sponsor_unit(ui, index, sponsor, Rect::new(area.x, area.y - area.h * 0.11, width, area.h * 1.22));
     ui.clip_end(_clip);
 }
 fn summary(names: @[literal]) -> String {
@@ -111,24 +135,20 @@ fn route_note(h: PilotLog, k: usize) -> (String, String) {
     next.install(k);
     let mut opens = List::new();
     let mut path = List::new();
-    let mut lost = List::new();
     for c in 0..171 {
         if c == k || h.has(c) {
             continue;
         }
         if h.eligible(c) {
-            if !next.eligible(c) {
-                lost.push(CARDS[c].name);
-            }
-        } else if next.eligible(c) {
+            continue;
+        }
+        if next.eligible(c) {
             opens.push(CARDS[c].name);
         } else if CARDS[c].groups.iter().any(|g| g.contains(@(k as u8))) {
             path.push(CARDS[c].name);
         }
     }
-    if !lost.is_empty() {
-        ("Closes".into(), summary(@lost))
-    } else if !opens.is_empty() {
+    if !opens.is_empty() {
         ("Makes eligible".into(), summary(@opens))
     } else if !path.is_empty() {
         ("Builds toward".into(), summary(@path))

@@ -42,24 +42,24 @@ fn city_block(
     unit: f32,
 ) {
     let heading = if v.x < 800 { 0. } else { angles::PI };
-    let mut add = |k: usize, x: f32, y: f32, a: f32| {
+    let mut add = |k: usize, x: f32, y: f32, a: f32, slot: u32| {
         let Some(bp) = book.unit_by_key(CIVIC[race][k]) else {
             return;
         };
         let pos = (q + Vec2::new(x, y)).extend(ground).to_array();
-        let id = 0x0f000000 + frame.units.len() as u32;
+        let id = 0x0f000000 + v.id as u32 * 3 + slot;
         let fit = if unit < 0.3 { 0.7 } else { 1. };
         frame.units.push(
             UnitInstance {
                 unit_id: id,
                 blueprint: bp.id.0 as u32,
-                owner_flags: 7,
+                owner_flags: if v.kind == 43 { KIND_WRECK | 7 } else { 7 },
                 pos,
                 prev_pos: pos,
                 heading: a,
                 prev_heading: a,
                 radius: bp.radius.to_f32(),
-                health: 1.,
+                health: if v.kind == 43 { 0.7 } else { v.angle as f32 / 3. },
                 build: 1.,
                 ..Default::default()
             }
@@ -68,15 +68,11 @@ fn city_block(
     };
     let s = unit * 40.;
     let side = if v.x < 800 { 1. } else { -1. };
-    if v.aux % 3 == 0 {
-        add(3, 0., 0., heading);
-        add(7, side * s * 1.58, s * 0.94, heading);
-        add(7, side * s * 1.58, -s * 0.94, heading);
-    } else {
-        add(4, -side * s, s, heading);
-        add(4, -side * s, -s, heading);
-        add(5, side * s, s, heading + angles::FRAC_PI_2);
-        add(6, side * s, -s, heading);
+    let angle = if v.aux == 5 { heading + angles::FRAC_PI_2 } else { heading };
+    add(v.aux as usize, 0., 0., angle, 0);
+    if v.aux == 3 && v.kind == 32 {
+        add(7, side * s * 1.58, s * 0.94, heading, 1);
+        add(7, side * s * 1.58, -s * 0.94, heading, 2);
     }
 }
 
@@ -124,10 +120,12 @@ fn ridge(out: ~List<canvas::Scenery>, q: Vec2, z: f32, r: f32, seed: i32, coast:
     // A broken crest above the folded cliff faces. Stagger the two summits
     // along the strike, then fill only the sheltered slope with small trees.
     let axis = Vec2::from_angle(phase);
-    add("rock_large", q - axis * r * 0.23, 0.42, phase, 0.099);
-    add("rock_large", q + axis * r * 0.19, 0.58, phase + 2., 0.085);
-    add("rock_slab", q + axis * r * 0.09, 0.84, phase + 0.82, 0.051);
-    for i in 0..17 {
+    add("rock_large", q - axis * r * 0.23, 0.66, phase, 0.099);
+    add("rock_large", q + axis * r * 0.19, 0.76, phase + 2., 0.085);
+    add("rock_slab", q + axis * r * 0.09, 0.98, phase + 0.82, 0.051);
+    // At most 36 props per mountain, comfortably below the scene cap
+    // of 512 even on a twelve-peak map.
+    for i in 0..12 {
         let a = phase + i as f32 * 2.4;
         let d = Vec2::from_angle(a);
         let slope = 0.5 + 0.5 * (a * 4.23).sin();

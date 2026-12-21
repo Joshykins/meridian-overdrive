@@ -2,6 +2,7 @@ import root::{catalog::*,theatre::*,Angle,Fx,host,Bank,HostResult,ModeInput,Inbo
 include hangar;
 include rewards;
 include operation;
+include cover;
 include arsenal;
 include impacts;
 include defense;
@@ -47,7 +48,11 @@ struct Pilot [default] {
     used: bool,
     lost: i32,
     cooldown: i32,
-    wind: i32,
+    muzzle: Glyph,
+    wake: i32,
+    departure: Pos,
+    arrival: Pos,
+    drone_face: i32,
     dash_time: i32,
     direction: i32,
     firing: bool,
@@ -117,10 +122,10 @@ struct Sortie [default] {
     pilots: List<Pilot>,
     seed: u32,
     t: i32,
-    waves: i32,
     remaining: i32,
     foes: List<Foe>,
     city: List<Glyph>,
+    lots: [[(usize, usize); 10]; 5],
     peaks: List<(Pos, i32)>,
     shots: List<Round>,
     bolts: List<Bolt>,
@@ -149,10 +154,12 @@ extend Sortie {
         self.publish()
     }
     update advance() {
+        // A result screen may still request frames. Retire the last
+        // death signals even when the simulation clock has stopped.
+        self.fx.clear();
         if matches(self.b.phase, DEFEAT | VICTORY) {
             return;
         }
-        self.fx.clear();
         self.budget = 160;
         // A preview can stay open indefinitely without moving any clock.
         if self.b.phase == PREVIEW {
@@ -163,6 +170,7 @@ extend Sortie {
         }
         self.t += 1;
         for p in ~self.pilots {
+            p.h.impulse = 0;
             if p.input.value & CONFIRM != 0 {
                 p.lost = 0;
                 p.h.offline = 0;
@@ -178,11 +186,13 @@ extend Sortie {
             if !self.pilots[i].active() {
                 continue;
             }
-            if self.pilots[i].h.menu != 0 {
-                self.choose(i);
-                continue;
-            }
             self.fly(i);
+            if matches(self.b.phase, STORE | RECOVERY) {
+                dec(~self.pilots[i].h.installing);
+                if self.pilots[i].h.menu != 0 {
+                    self.choose(i);
+                }
+            }
         }
         if self.b.phase == FLIGHT {
             self.b.age += 1;
@@ -198,7 +208,15 @@ extend Sortie {
                 self.clear();
             }
         } else {
-            self.gates();
+            // The space between missions is still flyable. Advance the same
+            // weapon and field lifetimes without running enemy or clear logic.
+            self.firearms();
+            self.fields();
+            if self.b.phase == RECOVERY {
+                self.collect_reward();
+            } else {
+                self.gates();
+            }
         }
     }
 }

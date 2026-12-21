@@ -100,7 +100,9 @@ extend Sortie {
     }
     update parry_volume(i: usize, q: Pos, r: i32) {
         for k in 0..self.shots.len() {
-            if self.shots[k].speed > 0 && self.shots[k].pos.near(q, r + 6) {
+            if self.shots[k].speed > 0 && self.shots[k].pos.near(q, r + 6)
+                && !screened(@self.peaks, q, self.shots[k].pos, 0)
+            {
                 let s = self.shots[k];
                 self.shots[k].speed = 0;
                 self.reflect(i, @s);
@@ -136,7 +138,7 @@ extend Sortie {
         if kind == 4 || kind == 2 {
             loss = loss * (100 - h.stat(BLAST_MAT, 30, 5)) / 100;
         }
-        if p.stock > 0 || h.charge > 0 || p.wind > 0 {
+        if p.stock > 0 || h.charge > 0 {
             loss = loss * (100 - h.stat(BRACE, 30, 5)) / 100;
         }
         if !p.speed() {
@@ -159,7 +161,7 @@ extend Sortie {
             }
         }
         for j in 0..self.foes.len() {
-            if self.foes[j].pos.near(pos, 175) {
+            if self.foes[j].pos.near(pos, 175) && !screened(@self.peaks, pos, self.foes[j].pos, 0) {
                 if h.has(FLASH_FIRE) {
                     self.burn(i, j, 3);
                 }
@@ -196,7 +198,14 @@ extend Sortie {
             let numerator = s.speed * if dilation { 70 } else { 100 } * (100 - drag);
             let speed = (numerator + (self.t * 3571) % 10000) / 10000;
             s.pos = s.pos.go(s.a, speed.max(1));
-            if !s.pos.inside() || self.blocked(s.pos, false) {
+            if !s.pos.inside() {
+                continue;
+            }
+            if screened(@self.peaks, old, s.pos, 5 + s.power / 2) {
+                self.fx.push(s.pos.glyph(24, 12, 0xffcf7e));
+                continue;
+            }
+            if self.hit_cover(old, s.pos, 5 + s.power / 2) {
                 continue;
             }
             for i in 0..self.pilots.len() {
@@ -205,7 +214,8 @@ extend Sortie {
                     continue;
                 }
                 let q = p.pos();
-                let mut caught = p.h.dome > 0 && !old.near(q, 128) && s.pos.near(q, 128);
+                let mut caught = p.h.dome > 0 && !old.near(q, 128) && s.pos.near(q, 128)
+                    && !screened(@self.peaks, q, s.pos, 0);
                 if p.h.has(CONVOY) {
                     if p.h.has(HIVE_QUEEN)
                         && p.drone_guard == 0
@@ -225,7 +235,8 @@ extend Sortie {
                         && self
                             .bolts
                             .iter()
-                            .any(|b| b.i == i && b.reflect && s.pos.near(b.pos, b.r + 6)))
+                            .any(|b| b.i == i && b.reflect && s.pos.near(b.pos, b.r + 6)
+                                && !screened(@self.peaks, b.pos, s.pos, 0)))
                 {
                     self.reflect(i, @s);
                     continue 'round;

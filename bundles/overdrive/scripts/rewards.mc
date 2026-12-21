@@ -27,6 +27,7 @@ extend Pilot {
                 let card = @CARDS[c];
                 if kind == KIT || kind == PROMOTE {
                     if !tunable(c)
+                        || (c == FULL_NEST && h.boost(c) >= 2)
                         || !h.has(c)
                         || (kind == KIT && h.level(c) & 15 >= 3)
                         || (kind == PROMOTE && h.level(c) >> 4 >= 3)
@@ -46,7 +47,7 @@ extend Pilot {
                     } else if c % 15 >= 8 {
                         weight += 36;
                     } else if c % 15 < 4 {
-                        weight += if h.replaceable(c).is_none() { 70 } else { -32 };
+                        weight += 70;
                     }
                 }
                 if previous.contains(@(c as i32)) {
@@ -95,34 +96,48 @@ extend Pilot {
 extend Sortie {
     update choose(i: usize) {
         let p = ~self.pilots[i];
-        let n = (p.input.value >> 10) as usize;
         let kind = p.h.menu - 1;
-        if n == 0 {
+        if p.h.installing > 0 {
             return;
         }
-        if kind == MARKET {
-            if n == 4 {
-                p.h.menu = 0;
-                return;
-            }
-            if n > 3 || p.h.shop & (1 << n) != 0 || p.h.credits < PRICES[n - 1] {
-                return;
-            }
-            p.h.credits -= PRICES[n - 1];
-            p.h.shop |= 1 << n;
-            p.reward([13, KIT, WILD][n - 1]);
-        } else if n == 4 && p.h.rerolls > 0 && (kind < 9 || kind == WILD) {
+        if p.input.value >> 10 == 4 && p.h.rerolls > 0 && ((0..9).contains(@kind) || kind == WILD) {
             p.h.rerolls -= 1;
             p.offer(kind);
-        } else if n <= 3 && p.h.offers[n - 1] >= 0 {
-            let k = p.h.offers[n - 1] as usize;
+            return;
+        }
+        if p.input.value & USE == 0 {
+            return;
+        }
+        let Some(j) = p.h.station() else { return; };
+        if kind == MARKET {
+            let bit = 2 << j;
+            if p.h.shop & bit != 0 || p.h.credits < PRICES[j] {
+                return;
+            }
+            p.h.credits -= PRICES[j];
+            p.h.shop |= bit;
+            p.reward([13, KIT, WILD][j]);
+            if p.h.menu == 0 {
+                p.offer(MARKET);
+            }
+            p.h.installing = INSTALL_TIME;
+        } else if kind >= 0 && p.h.offers[j] >= 0 {
+            let k = p.h.offers[j] as usize;
             match kind {
                 KIT => p.h.cards[k / 15][k % 15] += 1,
                 PROMOTE => p.h.cards[k / 15][k % 15] += 16,
                 MODS => p.h.mods |= 1 << k,
-                _ => p.h.install(k),
+                _ if p.h.eligible(k) => p.h.install(k),
+                _ => return,
             }
-            p.h.menu = if self.b.phase == STORE { MARKET + 1 } else { 0 };
+            p.h.installing = INSTALL_TIME;
+            if self.b.phase == STORE {
+                p.offer(MARKET);
+            } else {
+                p.h.claimed = 1;
+                p.h.menu = 0;
+                p.h.credits += match self.b.reward { 15 => 40, 19 => 100, _ => 0 };
+            }
         }
     }
     update routes() {
@@ -172,7 +187,7 @@ extend Sortie {
         if self.b.phase != FLIGHT {
             return;
         }
-        self.b.phase = if self.b.room == 29 { VICTORY } else { EXITS };
+        self.b.phase = if self.b.room == 29 { VICTORY } else { RECOVERY };
         self.shots.clear();
         self.bolts.clear();
         self.zones.clear();
@@ -180,8 +195,23 @@ extend Sortie {
         self.swarm.clear();
         self.loot.clear();
         for p in ~self.pilots {
+            p.reset_weapons();
+            p.h.claimed = 0;
+            p.h.installing = 0;
             if p.h.hp <= 0 {
                 p.h.hp = p.h.max / 3;
+            }
+            // Deal once, including for pilots who may rejoin during the vote.
+            if self.b.phase == RECOVERY && !matches(self.b.reward, 9 | 12..=14) {
+                let kind = match self.b.reward {
+                    15 if roll(~p.seed, 3) == 0 => PROMOTE,
+                    15 | 19 => WILD,
+                    n => n,
+                };
+                p.offer(kind);
+                if p.h.menu == 0 {
+                    p.h.claimed = 1;
+                }
             }
             if p.h.offline != 0 {
                 continue;
@@ -189,17 +219,57 @@ extend Sortie {
             p.h.earned += if self.b.mission == 9 { 25 } else { 5 };
             p.h.credits += 20 + if self.b.bonus == 2 { 30 } else { 0 };
             p.h.heal(p.h.max * p.h.rank[3] / 200);
-            p.reward(self.b.reward);
+            // Final approaches pay Salvage. There is no vote after victory.
+            if self.b.phase == VICTORY {
+                p.reward(self.b.reward);
+            }
         }
         self.routes();
     }
+    update collect_reward() {
+        let mut ready = true;
+        let mut present = false;
+        for p in ~self.pilots {
+            if !p.active() {
+                continue;
+            }
+            present = true;
+
+            // USE is a key edge. Holding E for a revive, firing and sending
+            // stale menu commands cannot claim this pickup or vote at a gate.
+            if p.h.menu == 0 && p.h.claimed == 0 && p.input.value & USE != 0
+                && p.h.station().is_some()
+            {
+                p.h.claimed = 1;
+                p.reward(self.b.reward);
+                if p.h.menu == 0 {
+                    p.h.installing = INSTALL_TIME;
+                }
+            }
+            ready &= p.h.claimed != 0 && p.h.menu == 0 && p.h.installing == 0;
+        }
+        if present && ready {
+            self.b.phase = EXITS;
+        }
+    }
     update gates() {
+        if self.b.phase == EXITS && self.pilots.iter().any(|p| {
+            p.active() && (p.h.claimed == 0 || p.h.menu != 0 || p.h.installing > 0)
+        }) {
+            // A pilot who reconnects before departure still gets their pick.
+            self.b.phase = RECOVERY;
+            for p in ~self.pilots {
+                p.h.selection = 0;
+            }
+            return;
+        }
         let mut ready = 0;
         for p in ~self.pilots {
             if p.h.offline != 0 {
                 continue;
             }
-            if p.h.menu != 0 {
+            if (p.h.menu != 0 && !p.h.shopping()) || p.h.installing > 0 {
+                p.h.selection = 0;
                 continue;
             }
             let gate = (0..3).find(|@g| p.pos().near(Pos(GATE_X[g], GATE_Y), GATE_RANGE));
@@ -209,13 +279,11 @@ extend Sortie {
             if p.input.value & USE != 0 {
                 if let Some(g) = gate {
                     p.h.selection = g as i32 + 1;
-                } else if self.b.phase == STORE && p.pos().near(Pos(800, 560), 110) {
-                    p.offer(MARKET);
                 }
             }
         }
         for p in self.pilots.iter().filter(|p| p.h.offline == 0) {
-            if p.h.menu != 0 || p.h.selection == 0 || (ready != 0 && p.h.selection != ready) {
+            if (p.h.menu != 0 && !p.h.shopping()) || p.h.selection == 0 || (ready != 0 && p.h.selection != ready) {
                 return;
             }
             ready = p.h.selection;

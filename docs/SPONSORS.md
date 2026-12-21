@@ -2,7 +2,7 @@
 
 All values start at Common, level 1. Meet each condition separated by **+**.
 An eligible card can appear in a later offer. Each Duo belongs to both sponsors.
-Core choices replace the current boon in that slot. Other cards stack independently.
+Each core fills its slot for the run. Later offers skip filled slots. Other cards stack independently.
 
 Generated from the [playable catalog](../bundles/overdrive/scripts/catalog.mc) with `python3 scripts/sponsors.py --write`.
 

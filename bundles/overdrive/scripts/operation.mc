@@ -13,9 +13,11 @@ const GIANT: i32 = 10;
 const CAPITAL: i32 = 11;
 const BATTERY: i32 = 12;
 const REACTOR: i32 = 13;
-const HEALTH: [i32; 14] = [240, 400, 380, 200, 240, 125, 120, 325, 410, 1100, 2100, 5000, 650, 500];
+// Ground emplacements survive longer than a scouting pass. Deck guns
+// remain tied to the flagship's original damage budget.
+const HEALTH: [i32; 14] = [336, 560, 532, 280, 336, 125, 120, 325, 410, 1100, 2100, 5000, 650, 700];
 const SURVIVAL: i32 = 65 * RATE;
-const FORMATIONS: [i32; 8] = [1, 4, 2, 2, 2, 6, 1, 1];
+const WAVE_DELAY: i32 = 2 * RATE;
 struct Mark [copy,default] {
     burn: i32,
     heat: i32,
@@ -96,6 +98,38 @@ extend Foe {
         Pos(x, y).near(Pos(along, 0), self.r + radius)
     }
 }
+// Test the full segment against each circular summit, including grazing hits.
+// Stay in integer arena coordinates so every pilot gets the same cover.
+// Square the perpendicular distance in i64 only after the cheap box reject.
+fn screened(peaks: @[(Pos, i32)], from: Pos, to: Pos, margin: i32) -> bool {
+    let dx = to.0 - from.0;
+    let dy = to.1 - from.1;
+    let len = dx * dx + dy * dy;
+    peaks.iter().any(|@(c, r)| {
+        let rr = r + margin;
+        if c.0 < from.0.min(to.0) - rr || c.0 > from.0.max(to.0) + rr
+            || c.1 < from.1.min(to.1) - rr || c.1 > from.1.max(to.1) + rr
+        {
+            return false;
+        }
+        let x = c.0 - from.0;
+        let y = c.1 - from.1;
+        let along = x * dx + y * dy;
+        if along <= 0 {
+            return c.near(from, rr);
+        }
+        if along >= len {
+            return c.near(to, rr);
+        }
+        let cross = (x * dy - y * dx) as i64;
+        cross * cross <= (rr * rr) as i64 * len as i64
+    })
+}
+// Only military sites disappear on a clear. Keep permanent cover off
+// the gate aprons and the three landing pads used between encounters.
+fn approach(q: Pos) -> bool {
+    GATE_X.iter().any(|@x| q.near(Pos(x, GATE_Y), 175) || q.near(Pos(x, PAD_Y), 160))
+}
 struct Round [copy] {
     pos: Pos,
     a: i32,
@@ -123,6 +157,7 @@ extend Sortie {
             _ => 22,
         };
         let cd = 35 + roll(~self.seed, 65);
+        self.b.targets += i32::from(objective);
         self.foes.push(Foe {
             pos,
             home: pos,
@@ -144,7 +179,8 @@ extend Sortie {
         self.b.reward = reward;
         self.b.faction = roll(~self.seed, 3);
         self.b.phase = FLIGHT;
-        self.waves = 0;
+        self.b.wave = i32::from(mission < 8 && mission != 5);
+        self.b.next_wave = 0;
         self.b.age = 0;
         self.b.bonus = 0;
         self.b.seconds = 0;
@@ -152,6 +188,7 @@ extend Sortie {
         self.b.targets = 0;
         self.foes.clear();
         self.city.clear();
+        self.lots = Default::default();
         self.peaks.clear();
         self.shots.clear();
         self.bolts.clear();
@@ -164,14 +201,13 @@ extend Sortie {
             p.h.y = 1030;
             p.h.face = 49152;
             p.h.selection = 0;
+            p.h.installing = 0;
+            p.h.claimed = 0;
             p.h.menu = 0;
             p.h.shop = 0;
-            p.h.charge = 0;
+            p.reset_weapons();
             p.h.revive = 0;
             p.h.guard = 40;
-            p.wind = 0;
-            p.dash_time = 0;
-            p.firing = false;
             p.h.dome = 0;
             p.tracer = 0;
             p.repeat = 0;
@@ -220,16 +256,7 @@ extend Sortie {
             .map(|@kind| encounter::Site {
                 tag: kind as u16,
                 cost: if kind >= ACE { 3 } else { 1 },
-                objective: match mission {
-                    0 => kind <= 2,
-                    1 => true,
-                    2 => kind == FREIGHT,
-                    3 => kind == BOAT,
-                    4 => kind == ACE,
-                    5 => false,
-                    6 => kind == REACTOR,
-                    _ => kind == GIANT,
-                },
+                objective: self.b.wave > 0,
                 requires: (tags[0] == PLANT && matches(kind, WORKS | HANGAR_PAD | AA | REACTOR))
                     .then_some(0),
             })
@@ -240,7 +267,7 @@ extend Sortie {
             pitch: 160,
             clearance: 34,
             budget: cost as u16,
-            obstacles: (4 + roll(~self.seed, 6)) as u8,
+            obstacles: (5 + roll(~self.seed, 4)) as u8,
         };
         let plan = recipe.generate(self.seed, @sites).unwrap();
         // Keep the recipe's dependencies and seed, then fit its plan to
@@ -271,6 +298,14 @@ extend Sortie {
             occupied.push(q);
             self.spawn(kind, q, site.objective, site.requires.map(usize::from));
         }
+        // Scouts enter from the expanded flanks. Keep them out of the
+        // surveyed building lots and away from the launch formation.
+        let wings = 2 + self.b.region + i32::from(self.pilots.len() > 1);
+        for k in 0..wings {
+            let side = if (k + self.b.faction) % 2 == 0 { 1 } else { -1 };
+            let q = Pos(800 + side * 920, 720 - k / 2 * 360);
+            self.spawn(PATROL, q, self.b.wave > 0, None);
+        }
         for (x, y, _) in plan.terrain {
             let want = Pos(x, y);
             if let Some(q) = self.parcel(@occupied, want, want, -1) {
@@ -278,8 +313,13 @@ extend Sortie {
                 occupied.push(q);
             }
         }
+        // Four larger outcrops on the new approaches. The north row
+        // leaves room for reinforcement ingress and the full gate line.
+        for (x, y) in [(240, -100), (1360, -100), (240, 1220), (1360, 1220)] {
+            let q = Pos(x + roll(~self.seed, 241) - 120, y);
+            self.peaks.push((q, 80 + roll(~self.seed, 29)));
+        }
         self.districts(@occupied);
-        self.waves = FORMATIONS[mission as usize] - 1;
         self.remaining = SURVIVAL * 100 / self.pace;
         if self.foes.iter().any(|f| f.kind == RADAR) && roll(~self.seed, 2) == 0 {
             self.b.bonus = 1;
@@ -293,7 +333,7 @@ extend Sortie {
             let lot = coast[n / 10].as_bytes()[n % 10];
             let q = Pos(80 + 160 * (n % 10) as i32, 240 + 160 * (n / 10) as i32);
             let mobile = matches(kind, PATROL | ACE | GIANT);
-            if !mobile && lot == 46 {
+            if (kind == -1 && approach(q)) || (!mobile && lot == 46) {
                 continue;
             }
             let major = matches(kind, WORKS | HANGAR_PAD);
@@ -337,7 +377,10 @@ extend Sortie {
         for n in 0..50 {
             let q = Pos(80 + 160 * (n % 10) as i32, 240 + 160 * (n / 10) as i32);
             let roll = roll(~seed, 100);
-            if coast[n / 10].as_bytes()[n % 10] == 46 || used.iter().any(|p| p.near(q, 91)) {
+            if approach(q)
+                || coast[n / 10].as_bytes()[n % 10] == 46
+                || used.iter().any(|p| p.near(q, 91))
+            {
                 continue;
             }
             // Leave room around the silhouette and break up the outer rows.
@@ -352,10 +395,7 @@ extend Sortie {
             if roll < 28 && n % 10 > 1 && n % 10 < 8 {
                 continue;
             }
-            let mut v = q.glyph(32, 0, 0);
-            v.id = n as i32;
-            v.aux = roll;
-            self.city.push(v);
+            self.block(q, n as i32, roll);
         }
     }
     query blocked(p: Pos, air: bool) -> bool {
@@ -366,7 +406,7 @@ extend Sortie {
         let open = |v: Pos| {
             (WEST + 55..EAST - 55).contains(@v.0)
                 && (NORTH + 55..SOUTH - 55).contains(@v.1)
-                && self.peaks.iter().all(|@(c, r)| !v.near(c, r + margin))
+                && !screened(@self.peaks, p, v, margin)
         };
         if open(q) {
             return q;
@@ -422,7 +462,12 @@ extend Sortie {
                 if e.cd == 0 && e.supply > 0 {
                     e.supply -= 1;
                     e.cd = RATE * 7;
-                    self.spawn(if kind == WORKS { FREIGHT } else { PATROL }, pos, false, None);
+                    let unit = if kind == WORKS { FREIGHT } else { PATROL };
+                    // Leave six arrivals of up to six fighters in the
+                    // survival pool. Ordinary waves recycle their own slots.
+                    if self.b.wave > 0 || self.foes.len() < 24 {
+                        self.spawn(unit, pos, self.b.wave > 0, None);
+                    }
                 }
                 continue;
             }
@@ -465,7 +510,7 @@ extend Sortie {
                     }
                     pos.go(dir, speed)
                 };
-                self.foes[j].pos = self.skirt(pos, q, if kind == FREIGHT { 30 } else { 14 });
+                self.foes[j].pos = self.skirt(pos, q, self.foes[j].r);
             }
             let e = ~self.foes[j];
             if e.cd > 0 {
@@ -485,10 +530,13 @@ extend Sortie {
             let heavy = matches(kind, GIANT | CAPITAL);
             let count = if heavy {
                 12 + stage * 4
-            } else if matches(kind, AA | BATTERY | ACE) {
-                3
             } else {
-                1
+                match kind {
+                    AA | BATTERY | ACE => 3,
+                    BOAT if salvo % 2 == 0 => 5,
+                    PATROL => [1, 3, 2][self.b.faction as usize],
+                    _ => 1,
+                }
             };
             for k in 0..count {
                 if self.shots.len() >= 164 {
@@ -504,7 +552,15 @@ extend Sortie {
                 } else if heavy {
                     k * 65536 / count + salvo * 1800
                 } else {
-                    a + (k - count / 2) * 2350
+                    match kind {
+                        // Interceptors: a fast lance, staggered burst or
+                        // paired scissors. Aces alternate fan and burst.
+                        PATROL if self.b.faction == 1 => a + (k - 1) * 340,
+                        PATROL if self.b.faction == 2 => a + (2 * k - 1) * 1320,
+                        ACE if salvo % 2 == 0 => a,
+                        BOAT => a + (k - count / 2) * 1850,
+                        _ => a + (k - count / 2) * 2350,
+                    }
                 };
                 if heavy && (k + salvo) % 6 == 0 {
                     continue;
@@ -512,9 +568,18 @@ extend Sortie {
                 self.shots.push(Round {
                     pos,
                     a: angle,
-                    speed: if heavy { 6 + stage } else { 7 },
+                    speed: match kind {
+                        CAPITAL | GIANT => 6 + stage,
+                        ACE if salvo % 2 == 0 => 15 - 4 * k,
+                        PATROL => [14, 12 - 3 * k, 9][self.b.faction as usize],
+                        BOAT if count == 1 => 12,
+                        _ => 7,
+                    },
                     power: match kind {
                         CAPITAL => 10,
+                        BOAT if count == 1 => 7,
+                        ACE if salvo % 2 == 0 => 3,
+                        PATROL if self.b.faction == 0 => 2,
                         AA | BOAT | BATTERY => 4,
                         _ => 1,
                     },
@@ -522,8 +587,14 @@ extend Sortie {
                     grazed: 0,
                 });
             }
-            if kind == AA || heavy || (radar && kind == PATROL) {
+            if (kind == AA || heavy || (radar && kind == PATROL))
+                && !screened(@self.peaks, pos, aim, 0)
+            {
                 self.zone(4, 0, aim, if heavy { 112 } else { 68 }, if radar { 32 } else { 48 }, 0);
+            }
+            // Transports leave a timed depth charge for pursuers.
+            if kind == FREIGHT {
+                self.zone(4, 0, pos, 88, 60, 0);
             }
             if kind == CAPITAL && stage >= 2 {
                 for k in 0..stage {
@@ -542,6 +613,33 @@ extend Sortie {
             }
         }
     }
+    update reinforce(objective: bool) {
+        let final_wave = self.b.wave == 3;
+        let count = if objective {
+            3 + self.b.region + i32::from(final_wave) + i32::from(self.pilots.len() > 1)
+        } else {
+            5 + self.b.region / 2
+        };
+        // Twelve evenly spaced berths on each edge, visited in strides
+        // of five. A pilot camping one approach always has a safe gap.
+        let start = roll(~self.seed, 12);
+        let mut spawned = 0;
+        for k in 0..24 {
+            let north = (k < 12) != final_wave;
+            let x = WEST + ((start + 5 * k) % 12 * 2 + 1) * (EAST - WEST) / 24;
+            let q = Pos(x, if north { NORTH + 85 } else { SOUTH - 85 });
+            if self.pilots.iter().any(|p| p.active() && p.pos().near(q, 300)) {
+                continue;
+            }
+            let ace = spawned == 0 && ((final_wave && self.b.room > 1)
+                || (!objective && self.b.region >= 2));
+            self.spawn(if ace { ACE } else { PATROL }, q, objective, None);
+            spawned += 1;
+            if spawned == count {
+                break;
+            }
+        }
+    }
     update finished() -> bool {
         self.b.targets = self.foes.iter().filter(|f| f.hp > 0 && f.objective).count() as i32;
         if self.b.mission == 5 {
@@ -550,26 +648,40 @@ extend Sortie {
             if self.remaining == 0 {
                 return true;
             }
-            if self.b.age % (10 * RATE * 100 / self.pace) == 0 {
-                for j in 0..4 {
-                    self.spawn(PATROL, Pos(-80 + 440 * j, NORTH + 85), false, None);
-                }
+            if self.b.age > 0 && self.b.age % (10 * RATE * 100 / self.pace) == 0 {
+                self.reinforce(false);
             }
             return false;
         }
-        if self.b.targets == 0 && self.waves > 0 {
-            self.waves -= 1;
-            for j in 0..4 {
-                self.spawn(
-                    if j == 0 { ACE } else { PATROL },
-                    Pos(-80 + 440 * j, NORTH + 95),
-                    true,
-                    None,
-                );
-            }
+        if self.b.targets > 0 {
             return false;
         }
-        self.b.targets == 0
+        if self.b.wave == 0 || self.b.wave == 3 {
+            return true;
+        }
+        if self.b.next_wave == 0 {
+            // Every old target is dead. Retire all handles into this
+            // formation together, including pierce masks and shot owners.
+            self.foes.clear();
+            self.shots.clear();
+            self.bolts.clear();
+            self.zones.retain(|z| z.kind < 4);
+            for shard in ~self.swarm {
+                shard.j = 99;
+            }
+            for p in ~self.pilots {
+                p.tracer = 0;
+                p.repeat = 0;
+            }
+            self.b.next_wave = WAVE_DELAY;
+        } else {
+            dec(~self.b.next_wave);
+            if self.b.next_wave == 0 {
+                self.b.wave += 1;
+                self.reinforce(true);
+            }
+        }
+        false
     }
     update rescue() {
         for i in 0..self.pilots.len() {

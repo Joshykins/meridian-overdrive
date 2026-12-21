@@ -2,25 +2,19 @@
 // in the view only. Every hit, clear, draft and gate goes through the guest.
 extend Deck {
     query recording() -> bool {
-        matches(self.stage.as_str(), "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
+        matches(self.stage.as_str(), "handoff" | "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
     }
     update shot_list(ui: ~Ui) -> bool {
         if !self.recording() {
             return false;
         }
         let h = self.pilots[0];
+        if self.stage == "handoff" {
+            return false;
+        }
         if h.menu != 0 && self.took == 0 {
             self.delay += 1;
-            let n = if self.delay < 28 {
-                0
-            } else if self.delay < 54 {
-                2
-            } else {
-                1
-            };
-            ui.cursor = ui.size * 0.5 + Vec2::X * ((n - 1) as f32 * 380.);
-            if self.delay >= 102 {
-                self.action = 2;
+            if self.delay >= 102 && h.station() == Some(1) {
                 self.took = self.tick + 1;
             }
         }
@@ -37,8 +31,34 @@ extend Deck {
         let t = self.tick;
         let mut keys = CONFIRM;
         let mut aim = (800, 385);
-        if h.menu != 0 {
-            keys |= self.action << 10;
+        if self.stage == "handoff" {
+            aim = (1015, 550);
+            if t < 22 || (29..49).contains(@t) || (150..220).contains(@t) || (288..313).contains(@t) {
+                keys |= SHOOT;
+            }
+            if t == 33 { keys |= CAST; }
+            if t == 64 { keys |= ROLL; }
+            if t < 38 { keys |= 4; }
+            if self.map.phase == RECOVERY {
+                if h.x < 785 { keys |= 2; }
+                if h.x > 815 { keys |= 1; }
+                if h.y > 570 { keys |= 4; }
+                if h.y < 550 { keys |= 8; }
+                if t == 270 { keys |= USE; }
+            } else if self.map.phase == EXITS {
+                if h.y > 110 { keys |= 4; }
+                if t == 374 { keys |= USE; }
+            } else if self.map.phase == STORE {
+                if h.x > 410 { keys |= 1; }
+                if h.y > 570 { keys |= 4; }
+                if t == 487 { keys |= USE; }
+            }
+        } else if self.map.phase == RECOVERY {
+            if h.x < 775 { keys |= 2; }
+            if h.x > 825 { keys |= 1; }
+            if h.y > 585 { keys |= 4; }
+            if h.y < 535 { keys |= 8; }
+            if self.delay >= 102 { keys |= USE; }
         } else if self.map.phase == EXITS {
             if h.x < 775 {
                 keys |= 2;

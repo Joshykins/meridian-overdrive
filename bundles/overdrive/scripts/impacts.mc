@@ -5,7 +5,10 @@ extend Sortie {
         self.foes
             .iter()
             .enumerate()
-            .filter(|(j, e)| e.hp > 0 && mask & (1 << j) == 0 && pos.near(e.pos, reach))
+            .filter(|(j, e)| {
+                e.hp > 0 && mask & (1 << j) == 0 && pos.near(e.pos, reach)
+                    && !screened(@self.peaks, pos, e.pos, 0)
+            })
             .min_by_key(|(_, e)| pos.dist(e.pos))
             .map(|(j, _)| j)
     }
@@ -87,7 +90,9 @@ extend Sortie {
     }
     update splash(i: usize, q: Pos, r: i32, raw: i32, skip: usize) {
         for j in 0..self.foes.len() {
-            if j != skip && self.foes[j].pos.near(q, r) {
+            if j != skip && self.foes[j].pos.near(q, r)
+                && !screened(@self.peaks, q, self.foes[j].pos, 0)
+            {
                 self.damage(i, j, raw, 0, false);
             }
         }
@@ -111,7 +116,9 @@ extend Sortie {
             let mut next = self.nearest(q, mask, range);
             if next.is_none() && h.has(POWER_GRID) {
                 for shard in @self.swarm {
-                    if shard.i == i && q.near(shard.pos, range) {
+                    if shard.i == i && q.near(shard.pos, range)
+                        && !screened(@self.peaks, q, shard.pos, 0)
+                    {
                         next = self.nearest(shard.pos, mask, range);
                         if next.is_some() {
                             break;
@@ -147,6 +154,9 @@ extend Sortie {
             let Some(k) = next else {
                 break;
             };
+            if screened(@self.peaks, q, self.foes[k].pos, 0) {
+                break;
+            }
             mask |= 1 << k;
             j = k;
             self.link(q, self.foes[k].pos, PAINT[1]);
@@ -358,7 +368,7 @@ extend Sortie {
             if self.foes[j].kind >= ENGINEER
                 && self.foes[j].kind < CAPITAL
                 && next.inside()
-                && !self.blocked(next, true)
+                && !screened(@self.peaks, q, next, self.foes[j].r)
             {
                 self.foes[j].pos = next;
             }
