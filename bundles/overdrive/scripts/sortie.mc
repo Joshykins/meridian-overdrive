@@ -2,6 +2,7 @@ import root::{catalog::*,theatre::*,Angle,Fx,host,Bank,HostResult,ModeInput,Inbo
 include hangar;
 include rewards;
 include operation;
+include ridges;
 include fleet;
 include barrage;
 include cover;
@@ -106,11 +107,11 @@ extend Pilot {
         self.h.has(REDLINE) && self.fast >= 60
     }
     // Retract the orbit along its spoke at obstacles and the arena edge.
-    query orb(t: i32, peaks: @[(Pos, i32)], towers: @[(Pos, i32)]) -> Pos {
+    query orb(t: i32, peaks: @[Pos], towers: @[(Pos, i32)]) -> Pos {
         let origin = self.pos();
         for reach in [47, 32, 17] {
             let q = origin.go(t * 500, reach);
-            if q.inside() && peaks.iter().chain(towers).all(|@(c, r)| !q.near(c, r + 10)) {
+            if q.inside() && !screened(peaks, q, q, 10) && towers.iter().all(|@(c, r)| !q.near(c, r + 10)) {
                 return q;
             }
         }
@@ -130,7 +131,8 @@ struct Sortie [default] {
     foes: List<Foe>,
     city: List<Glyph>,
     lots: [[(usize, usize); 10]; 5],
-    peaks: List<(Pos, i32)>,
+    peaks: List<Pos>,
+    summits: List<(Pos, i32)>,
     towers: List<(Pos, i32)>,
     shots: List<Round>,
     bolts: List<Bolt>,

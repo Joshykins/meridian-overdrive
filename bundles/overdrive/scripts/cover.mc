@@ -48,7 +48,7 @@ extend Sortie {
                     let v = self.city[j];
                     if v.kind != CIVILIAN || v.r == 0 { continue; }
                     let q = Pos(v.x, v.y);
-                    if screened(@[(q, v.r)], from, to, radius) && from.dist(q) < best {
+                    if touches(from, to, q, v.r + radius) && from.dist(q) < best {
                         nearest = Some(j);
                         best = from.dist(q);
                     }

@@ -7,9 +7,10 @@ extend Sortie {
     query publish() -> HostResult<()> {
         let logs = self.pilots.iter().map(|p| p.h).collect::<List<_>>();
         let mut out = self.city.clone();
-        for @(q, r) in @self.peaks {
-            out.push(q.glyph(15, r, 0xffce76));
-        }
+        // Zero radius carries the ordered contour. Positive radii are
+        // the corresponding terrain brushes, never extra HUD obstacles.
+        for @q in @self.peaks { out.push(q.glyph(15, 0, 0)); }
+        for @(q, radius) in @self.summits { out.push(q.glyph(15, radius, 0)); }
         for (j, e) in self.foes.iter().enumerate() {
             if e.hp <= 0 {
                 if e.kind == BATTERY {

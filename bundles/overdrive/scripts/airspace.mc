@@ -175,12 +175,7 @@ extend Deck {
         let [x, y] = COORDS[coast];
         // Uniform scale for the surveyed ground, all models and the camera.
         // The Strait basin stays below sea level across the entire arena.
-        let unit = match coast {
-            2..=5 => 0.4,
-            8 => 0.24,
-            9 | OCEAN => 0.28,
-            _ => 0.32,
-        };
+        let unit = UNIT_CM[coast] as f32 / 100.;
         let plane = water + 4.;
         let clearance = [
             152., 164., 192., 192., 208., 216., 168., 168., 20., 80., 16., 60., 76.,
@@ -221,6 +216,7 @@ extend Deck {
         let mut summits = List::new();
         let mut surface = 0;
         for v in @self.objects {
+            if v.kind == 15 && v.r == 0 { continue; }
             let q = at(Vec2::new(v.x as f32, v.y as f32));
             if matches(v.kind, 34 | 15 | GROVE) {
                 let radius = unit * v.r as f32;
@@ -237,17 +233,17 @@ extend Deck {
                 if v.kind == GROVE {
                     grove(~scenery, q, level, radius, self.map.region);
                 } else if v.kind == 15 && self.peaks_available {
-                    // Vary the crest above the existing terrain. Limit its
-                    // elevation even on successive flights over the same coast.
+                    // Keep the crest lower than its footprint radius. Tall,
+                    // narrow peaks cast long triangular shadows across the rail.
                     let fold = (v.y as f32 * 0.017 + v.x as f32 * 0.033).sin();
-                    let rise = radius * (1.65 + 0.43 * fold);
+                    let rise = radius * (0.14 + 0.06 * fold);
                     let height = (level + rise).min(water + clearance + 66.);
                     summits.push(canvas::Peak { center: q, radius, height });
                 } else if edits.len() < 32 {
                     // Retain visible cover on hosts predating Request::Peaks.
                     let peak = v.kind == 15;
                     let half = Vec2::splat(if peak { radius * 0.52 } else { radius.min(36.) });
-                    let height = level + if peak { radius * 0.86 } else { 0. };
+                    let height = level + if peak { radius * 0.14 } else { 0. };
                     edits.push(canvas::Plateau { min: q - half, max: q + half, height });
                 }
                 continue;
@@ -480,15 +476,16 @@ extend Deck {
         let at = |x, y| self.point(x, y, size);
         let lo = at(WEST, NORTH);
         let hi = at(EAST, SOUTH);
-        perimeter(ui, lo, hi, at(h.x, h.y));
-        ridgelines(ui, @self.objects, lo, hi, z);
+        let pilot = at(h.x, h.y);
+        let t = if self.reduced_motion { 0. } else { ui.time };
+        ridgelines(ui, @self.objects, lo, hi, z, pilot, t);
+        perimeter(ui, lo, hi, pilot);
         self.beam_warnings(ui, lo.y, hi.y);
         for v in @self.objects {
             if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
             let r = if v.kind == 17 { 26. * z } else { v.r as f32 * z };
             let col = rgb(v.tint, 0.98);
-            let t = if self.reduced_motion { 0. } else { ui.time };
             if foe(v.kind) {
                 status_fx(ui, q, r.min(48. * z), *v, t);
             }

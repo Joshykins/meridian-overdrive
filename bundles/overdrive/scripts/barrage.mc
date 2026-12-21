@@ -26,12 +26,12 @@ extend Sortie {
             // End the visible beam at the facade, even if this shot brings
             // it down. Pilots *before* the building are still in the path.
             let v = self.city[j];
-            let face = [(Pos(v.x, v.y), v.r)];
+            let face = Pos(v.x, v.y);
             let mut near = from;
             let mut far = to;
             for _ in 0..12 {
                 let q = Pos((near.0 + far.0) / 2, (near.1 + far.1) / 2);
-                if screened(@face, from, q, 0) {
+                if touches(from, q, face, v.r) {
                     far = q;
                 } else {
                     near = q;
@@ -49,7 +49,7 @@ extend Sortie {
         beam.aux = to.1;
         self.fx.push(beam);
         for k in 0..self.pilots.len() {
-            if screened(@[(self.pilots[k].pos(), LANCE_RADIUS)], from, to, 0) {
+            if touches(from, to, self.pilots[k].pos(), LANCE_RADIUS) {
                 self.hurt(k, 1590, 5);
             }
         }

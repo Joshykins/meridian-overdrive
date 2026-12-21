@@ -34,22 +34,22 @@ fn detour(seed: u32) {
         ..Default::default()
     });
     s.enter(0, 0);
-    let (wall, radius) = s.peaks[0];
+    let wall = s.peaks[2];
     let city = s.city.iter().find(|v| v.kind == CIVILIAN && !matches(v.aux, 1 | 8)).unwrap();
     let low = Pos(city.x, city.y);
     assert(s.blocked(wall, true) && s.blocked(wall, false));
     assert(!s.blocked(low, true) && !s.blocked(low, false));
     let p = ~s.pilots[0];
     p.h.x = wall.0 + 40;
-    p.h.y = wall.1 - radius - 70;
-    p.input.value = CONFIRM | 8;
+    p.h.y = wall.1;
+    p.input.value = CONFIRM | 1;
     for _ in 0..12 {
         let previous = s.pilots[0].pos();
         s.fly(0);
         let next = s.pilots[0].pos();
         assert(next != previous && !screened(@s.peaks, previous, next, 14));
     }
-    assert(s.pilots[0].h.x > wall.0 + 40);
+    assert(s.pilots[0].h.x < wall.0 + 40);
     let p = ~s.pilots[0];
     p.h.x = low.0 - 80;
     p.h.y = low.1;
@@ -79,11 +79,11 @@ fn detour(seed: u32) {
 fn cover() {
     let mut s = Box::new(Sortie { difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
-        h: PilotLog { hp: 10000, max: 10000, x: 790, y: 400, ..Default::default() },
+        h: PilotLog { hp: 10000, max: 10000, x: 1710, y: 400, ..Default::default() },
         ..Default::default()
     });
     let ridge = Pos(880, 400);
-    s.peaks.push((ridge, 58));
+    s.peaks = list[Pos(EAST, 310), Pos(1790, 400), Pos(EAST, 490)];
     s.pilots[0].input.value = CONFIRM | ROLL | 2;
     for _ in 0..6 {
         let old = s.pilots[0].pos();
@@ -99,10 +99,15 @@ fn cover() {
             s.peaks.clear();
             s.block(ridge, 15, 0);
         }
-        s.launch(0, ATTACK, Pos(770, 400), 0, 48, 20, 9, 30, 60, false);
+        let (a, b, dir) = if peaks {
+            (Pos(1870, 290), Pos(1870, 510), 16384)
+        } else {
+            (Pos(770, 400), Pos(990, 400), 0)
+        };
+        s.launch(0, ATTACK, a, dir, 48, 20, 9, 30, 60, false);
         s.shots.push(Round {
-            pos: Pos(990, 400),
-            a: 32768,
+            pos: b,
+            a: dir + 32768,
             speed: 14,
             power: 200,
             source: 0,
@@ -129,7 +134,7 @@ fn cover() {
     let mut repair = from;
     for _ in 0..96 {
         let next = s.skirt(repair, repair.go(repair.aim(dest), 4), 14);
-        assert(!screened(@s.towers, repair, next, 14));
+        assert(!disc_hit(@s.towers, repair, next, 14));
         repair = next;
         if repair.near(dest, 8) { break; }
     }
@@ -176,29 +181,46 @@ fn survey(n: i32) {
             let q = e.pos;
             assert(coast[(q.1 / 160 - 1) as usize].as_bytes()[(q.0 / 160) as usize] != 46);
             assert(s.city.iter().any(|v| v.kind == 34 && v.x == q.0 && v.y == q.1));
-            assert(s.peaks.iter().all(|w| !q.near(w.0, e.r + w.1)));
+            assert(!screened(@s.peaks, q, q, e.r));
             pads += 1;
         }
     }
     let peaks = s.peaks.clone();
-    for @(q, r) in @peaks {
-        assert(s.blocked(q, true) && s.blocked(q, false));
-        assert(q.0 + r < 0 || q.0 - r > 1600);
+    for @q in @peaks {
+        assert(q.0 <= WEST + RIDGE_REACH || q.0 >= EAST - RIDGE_REACH);
+        if q.0 != WEST && q.0 != EAST {
+            assert(s.blocked(q, true) && s.blocked(q, false));
+        }
     }
-    if s.b.coast() != OCEAN {
-        // The ridges meet the map boundary continuously. Both approaches
-        // stay open even for the largest incoming frigate.
-        for y in [NORTH + 85, SOUTH - 85] {
-            assert(!screened(@peaks, Pos(WEST, y), Pos(EAST, y), 47));
+    // Keep both deployment lanes open between the surveyed banks.
+    for y in [NORTH + 85, SOUTH - 85] {
+        assert(!screened(@peaks, Pos(0, y), Pos(1600, y), 47));
+        for e in @s.foes {
+            if e.pos.1 == y { assert(!screened(@peaks, e.pos, e.pos, e.r)); }
         }
-        for k in 0..=32 {
-            let y = 35 * k;
-            assert(s.blocked(Pos(WEST + 20, y), false));
-            assert(s.blocked(Pos(EAST - 20, y), false));
+    }
+    if s.b.coast() == 0 {
+        // Both Reef slopes continue into the corners.
+        for y in [NORTH + 20, SOUTH - 20] {
+            assert(s.blocked(Pos(WEST + 190, y), false));
+            assert(s.blocked(Pos(EAST - 150, y), false));
         }
+    }
+    if s.b.coast() == 1 {
+        // The west face runs the whole way down. To the east there
+        // is open water in the north and a rocky bank in the south.
+        assert(s.blocked(Pos(WEST + 215, SOUTH - 85), false));
+        assert(!s.blocked(Pos(EAST - 60, NORTH + 85), false));
+        assert(s.blocked(Pos(EAST - 100, SOUTH - 85), false));
     }
     // No solid may interrupt even the edge of an interaction circle.
-    for @(q, r) in peaks.iter().chain(@s.towers) {
+    for j in 0..3 {
+        let pad = Pos(GATE_X[j], PAD_Y);
+        let gate = Pos(GATE_X[j], GATE_Y);
+        assert(!screened(@peaks, pad, pad, PICKUP_RADIUS + 14));
+        if s.b.gate(j) { assert(!screened(@peaks, gate, gate, s.b.gate_radius() + 14)); }
+    }
+    for @(q, r) in @s.towers {
         for j in 0..3 {
             let x = GATE_X[j];
             assert(!q.near(Pos(x, PAD_Y), r + PICKUP_RADIUS + 14));

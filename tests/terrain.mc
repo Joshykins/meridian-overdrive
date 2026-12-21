@@ -2,21 +2,21 @@
 fn terrain_checks() {
     let mut s = Box::new(Sortie { seed: 17, difficulty: 100, pace: 100, budget: 160, ..Default::default() });
     s.pilots.push(Pilot {
-        h: PilotLog { hp: 10000, max: 10000, x: 710, y: 400, craft: 1, ..Default::default() },
+        h: PilotLog { hp: 10000, max: 10000, x: -200, y: 310, craft: 1, ..Default::default() },
         ..Default::default()
     });
     let a = s.pilots[0].pos();
-    let b = Pos(890, 400);
-    s.peaks.push((Pos(800, 400), 58));
+    let b = Pos(-200, 490);
+    s.peaks = list[Pos(WEST, 310), Pos(-142, 400), Pos(WEST, 490)];
     s.spawn(PATROL, b, true, None);
     // Neither endpoint touches the rock. The middle crosses at high
     // speed, and the second trace only brushes the edge of the shell.
     assert(screened(@s.peaks, a, b, 0));
-    assert(screened(@s.peaks, Pos(710, 464), Pos(890, 464), 6));
-    assert(!screened(@s.peaks, Pos(710, 465), Pos(890, 465), 6));
+    assert(screened(@s.peaks, Pos(-136, 310), Pos(-136, 490), 6));
+    assert(!screened(@s.peaks, Pos(-135, 310), Pos(-135, 490), 6));
     assert(!screened(@s.peaks, a, a, 0));
     assert(s.nearest(a, 0, 300).is_none());
-    s.launch(0, SPECIAL, a, 0, 0, 1, 196, 155, 60, false);
+    s.launch(0, SPECIAL, a, 16384, 0, 1, 196, 155, 60, false);
     s.firearms();
     s.splash(0, a, 220, 8000, 99);
     assert(s.foes[0].hp == s.foes[0].max && s.foes[0].pos == b);
@@ -25,14 +25,14 @@ fn terrain_checks() {
     s.foes[0].kind = AA;
     s.foes[0].cd = 0;
     s.foes[0].aim = a;
-    s.foes[0].face = 32768;
+    s.foes[0].face = 49152;
     s.defend();
     assert(s.zones.is_empty());
-    s.shots.push(Round { pos: b, a: 32768, speed: 180, power: 1, source: 0, grazed: 0 });
+    s.shots.push(Round { pos: b, a: 49152, speed: 180, power: 1, source: 0, grazed: 0 });
     s.incoming();
     assert(s.pilots[0].h.hp == s.pilots[0].h.max);
     s.peaks.clear();
-    s.launch(0, SPECIAL, a, 0, 0, 1, 196, 155, 60, false);
+    s.launch(0, SPECIAL, a, 16384, 0, 1, 196, 155, 60, false);
     s.firearms();
     assert(s.foes[0].hp < s.foes[0].max);
     // Three distinct interceptor cadences and the opening defenders.
@@ -52,11 +52,12 @@ fn terrain_checks() {
     assert(s.foes.iter().filter(|e| e.kind == WALL).count() == 3);
     assert(s.foes.iter().filter(|e| e.kind == PATROL).count() == 3);
     assert(s.b.targets == 3);
-    assert(s.peaks.iter().all(|@(q, _)| !approach(q)));
-    assert(s.peaks.len() == 18);
-    for slope in s.peaks.chunks(9) {
+    assert(s.peaks.iter().all(|@q| !approach(q)));
+    assert(s.peaks.len() == 2 * RIDGE_POINTS);
+    for slope in s.peaks.chunks(RIDGE_POINTS) {
+        assert(slope[0].1 == NORTH && slope[RIDGE_POINTS - 1].1 == SOUTH);
         for pair in slope.windows(2) {
-            assert(pair[0].0.near(pair[1].0, pair[0].1 + pair[1].1 - 1));
+            assert(pair[1].1 > pair[0].1);
         }
     }
     assert(s.foes[0].max == 25200 && s.foes[1].max == 42000);

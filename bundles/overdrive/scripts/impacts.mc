@@ -377,7 +377,7 @@ extend Sortie {
             if matches(self.foes[j].kind, ENGINEER | PATROL | ACE | GIANT | FREIGHT | SHRIKE | GUNSHIP | WALKER)
                 && next.inside()
                 && !screened(@self.peaks, q, next, self.foes[j].r)
-                && !screened(@self.towers, q, next, self.foes[j].r)
+                && !disc_hit(@self.towers, q, next, self.foes[j].r)
             {
                 self.foes[j].pos = next;
             }

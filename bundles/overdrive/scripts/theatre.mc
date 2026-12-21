@@ -12,11 +12,8 @@ fn wall_mask(joins: i32, index: i32, count: i32) -> i32 {
     let left = if index > 0 { 16 } else { joins & 16 };
     right | left
 }
-// Keep the surveyed lots in place. The outer belt is open flanking airspace.
-const WEST: i32 = -400;
-const EAST: i32 = 2000;
-const NORTH: i32 = -400;
-const SOUTH: i32 = 1520;
+include skyline;
+const PILOT_CLEARANCE: i32 = 14;
 const HANGAR: i32 = 180;
 const LOG: i32 = 181;
 const MAP: i32 = 182;
@@ -392,15 +389,6 @@ const COAST: [[literal; 5]; 13] = [
     [".........."; 5],
     AIRFIELD,
     AIRFIELD,
-];
-const COORDS: [[i32; 2]; 13] = [
-    [800, 1200], [800, 2360],
-    [1600, 6704], [1600, 7240],
-    [2400, 10512], [2400, 11176],
-    [800, 2656], [800, 2928],
-    [3200, 13488], [3200, 13488],
-    [2184, 1472],
-    [1600, 5360], [2400, 9400],
 ];
 extend Brief {
     query coast() -> usize {

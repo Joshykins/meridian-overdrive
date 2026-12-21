@@ -10,6 +10,15 @@ mkdir -p "$dest/maps"
 if [[ -z ${MERIDIAN_TOOLS:-} ]]; then
     engine=$(cd -P .meridian && pwd)
     (cd "$engine" && ./scripts/script-kit.sh && cargo build --locked --profile gate -p mc-mappack --bins)
+    # Canvas can sample terrain only in the local view. Bake the shared
+    # contour when building from source so all pilots use the same map.
+    (cd "$engine" && cargo build --locked --profile gate -p mc-map --lib)
+    rustc --edition 2021 maps/source/ridges.rs -L "dependency=$engine/target/gate/deps" \
+        --extern "mc_map=$engine/target/gate/libmc_map.rlib" -o "$out/ridges"
+    "$out/ridges" >"$out/relief.mc"
+    if ! cmp -s "$out/relief.mc" bundles/overdrive/scripts/relief.mc; then
+        cp "$out/relief.mc" bundles/overdrive/scripts/
+    fi
     MERIDIAN_TOOLS="$engine/target/gate"
 fi
 data="${MERIDIAN_DATA:-$root/.meridian/data}"
