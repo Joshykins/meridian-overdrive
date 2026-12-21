@@ -57,10 +57,11 @@ extend Deck {
         if h.vent == 10 && prev.vent > h.vent {
             ui.audio.cue("od_vent", gain * 0.9, 0., [1., 0.78, 1.21][craft]);
         }
-        if h.special == 0 && prev.special > 0 {
-            ui.audio.cue("od_ready", gain * 0.64, 0., 1.);
+        if h.windup > 0 && prev.windup == 0 {
+            ui.audio.cue("od_seat", gain * 0.72, 0., [1.14, 0.9, 1.3][craft]);
         }
-        if h.impulse > 0 {
+        // One report for the entire seeker salvo.
+        if h.impulse > 0 && prev.volley == 0 {
             let special = h.vent == 15;
             if special {
                 ui.audio.cue(["od_salvo", "od_quake", "od_carillon"][craft], gain, 0., pitch);
@@ -182,6 +183,14 @@ fn engines(f: ~RenderFrame, p: PilotLog, at: Vec3, dir: Vec3, unit: f32, dash: b
             let jet = (dir - side * (sign * 0.66)).normalize();
             disc(f, nozzle + side * (sign * 7. * unit), jet, unit * 8.,
                 p.core(1).map_or(tint, |c| PAINT[c / 15]), 3., p.vent as f32 / 15.);
+        }
+    }
+    if p.windup > 0 {
+        let power = 1. - p.windup as f32 / p.special_windup() as f32;
+        let color = p.core(1).map_or(tint, |c| PAINT[c / 15]);
+        for sign in [-1., 1.] {
+            let tip = at + (dir * (6. + power * 14.) + side * sign * (28. - power * 13.)) * unit;
+            disc(f, tip, dir, (5. + power * 6.) * unit, color, 3., 0.65 + power * 0.65);
         }
     }
     if p.charge > 0 {

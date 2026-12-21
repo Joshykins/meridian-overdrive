@@ -235,10 +235,12 @@ fn flight_inputs(craft: i32) {
         s.fly(0);
     }
     assert(s.pilots[0].h.x == 912 && s.pilots[0].h.dash == 48);
-    // A simultaneous Q launches on this step and suppresses the primary.
+    // A simultaneous Q takes priority through wind-up, salvo and recovery.
     s.pilots[0].input.value = CAST | SHOOT;
     s.fly(0);
     s.pilots[0].input.value = SHOOT;
+    assert(s.bolts.is_empty());
+    for _ in 0..h.special_windup() + h.volley_ticks() { s.fly(0); }
     assert(s.bolts.len() == [9, 1, 8][craft as usize]);
     assert(s.bolts.iter().all(|b| b.slot == SPECIAL && b.seek == (craft == 2)));
     assert(s.pilots[0].h.charge == 0);
@@ -253,7 +255,9 @@ fn flight_inputs(craft: i32) {
         }
     }
     s.bolts.clear();
-    s.pilots[0].cooldown = 0;
+    s.pilots[0].input.value = 0;
+    for _ in 0..h.recovery() / 100 { s.fly(0); }
+    s.pilots[0].input.value = SHOOT;
     if craft == 0 {
         for _ in 0..20 {
             s.fly(0);

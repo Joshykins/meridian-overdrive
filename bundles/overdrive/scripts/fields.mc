@@ -443,7 +443,7 @@ extend Sortie {
                 }
                 p.h.heal(100 + p.h.stat(FORAGER, 100, 20));
                 p.h.dash = (p.h.dash - p.h.stat(MAGNET, 15, 3)).max(0);
-                p.h.special = (p.h.special - p.h.stat(REFIT, 6000, 1000)).max(0);
+                p.h.special = (p.h.special - p.h.stat(REFIT, 600, 100)).max(0);
                 if p.h.has(SCAVENGER_RUN) {
                     p.drive = p.drive.max(60);
                 }

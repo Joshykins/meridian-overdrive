@@ -57,7 +57,7 @@ extend Sortie {
         m.hot = false;
         if chained {
             p.tracer = 0;
-            p.h.special = (p.h.special - h.stat(COLD_READ, 3000, 300)).max(0);
+            p.h.special = (p.h.special - h.stat(COLD_READ, 300, 50)).max(0);
         } else if crit && h.has(TRACERS) {
             p.tracer = h.stat(TRACERS, 60, 6);
             p.trace_id = j;
@@ -241,7 +241,7 @@ extend Sortie {
         let n = b.mask.count_ones() as i32;
         let prior = b.mask;
         b.mask |= 1 << j;
-        let first_special = b.slot == SPECIAL && p.first;
+        let first_special = b.slot == SPECIAL && p.pending_hits & (1 << b.salvo) != 0;
         let attack = b.slot == ATTACK;
         let direct = b.slot < 4;
         let piercing = b.pierce > 0 || n > 0;
@@ -281,7 +281,7 @@ extend Sortie {
                 p.strikes += 1;
             }
             if b.slot == SPECIAL {
-                p.first = false;
+                p.pending_hits &= !(1 << b.salvo);
                 crit += h.stat(DEAD_AIM, 25, 4);
                 scale += h.stat(MASS_DRIVER, 20, 4);
                 if p.speed() {
