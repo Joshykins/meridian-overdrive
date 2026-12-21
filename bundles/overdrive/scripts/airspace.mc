@@ -710,6 +710,8 @@ extend Deck {
             pen::CAPTION_DIM,
             if b.mission == 9 {
                 "Destroy the guns to thin the barrage"
+            } else if b.coast() == OCEAN {
+                "Shoot down incoming guided missiles"
             } else {
                 "Mountains block flight and fire"
             },
