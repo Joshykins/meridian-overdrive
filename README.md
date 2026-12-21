@@ -14,6 +14,8 @@ Select a fighter in the hangar. Try any of the three in **Practice**. Choose **U
 
 Fly with **WASD** and aim with the mouse. Tap **Space** to dash along your movement direction, or toward the cursor at rest. The dash briefly protects you. Press **Q** to interrupt an attack or charge and fire the special immediately. Watch the Shrike’s muzzle. The rail flickers gold for six ticks at full power, then falls out of the ideal window. Each fighter has its own engine and weapon colors. Sponsor cores tint the weapons they modify.
 
+Enemy lances paint a red path and a target ring. Move clear as the ring fills. The target stays put even if the gun moves. During flagship fights, leave the red strips before the lights on their edges meet at the middle. The entire strip fires at once.
+
 Set **Pressure** in the hangar from 0 to 5. Each step increases enemy hull by 20%, attack pace by 12% and incoming damage by 10% of the baseline. Higher levels also add attackers and denser volleys. The host sets Pressure for the squad. **Esc** opens the flight menu and settings. On clients with the Canvas profiler, **F1** shows performance tools. Solo pauses while you inspect your build or use the menu. Online combat continues.
 
 The red perimeter marks the limit of each 2,400 × 1,920 arena. A fine amber line traces the inside of each mountain range on the east and west edges. Fly along it to slide around the slope. Mountains and tall towers stop aircraft and fire in both directions. Low and mid-rise buildings provide cover you can fly over. Buildings collapse after two to six hits, opening a path through the wreckage.
@@ -110,7 +112,7 @@ For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/targ
 
 ### Record a playtest
 
-After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour which use 108, and handoff which uses 71031. The boss and fighter clips start directly in their respective rooms.
+After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour (108), handoff (71031) and beams (71032). The boss and fighter clips start directly in their respective rooms.
 
 | Stage | Steps | Expected sequence |
 | --- | ---: | --- |
@@ -121,6 +123,7 @@ After building, run `tests/record.sh` from this checkout. It adds [a scripted pi
 | siege | 555 | Shrike attacks both banks on a Verdict route |
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
+| beams | 132 | Dodge a locked deck lance and three north–south strikes in Resolute’s final phase |
 | duel | 780 | Track Dominion and its moving batteries |
 | resolute | 912 | Check Resolute’s bow gun and swept engine housings in Mesa |
 | eclipse | 1062 | Dodge Eclipse’s Glacier salvos |
@@ -128,7 +131,7 @@ After building, run `tests/record.sh` from this checkout. It adds [a scripted pi
 | leviathan | 1062 | Inspect Leviathan’s broadside in Strait |
 | crownfall | 1230 | Fly through Crownfall’s Caldera barrage |
 
-For the five flagship stages, the practice pilot uses an unmodified Shrike. It dashes when a hostile round comes within a set distance. Use `MERIDIAN_UI_STRIDE=6` and `ffmpeg -framerate 5` for a quick review of each fight. Every simulation step still runs.
+For the five full flagship fights, the practice pilot uses an unmodified Shrike. It dashes when a hostile round comes within a set distance. Use `MERIDIAN_UI_STRIDE=6` and `ffmpeg -framerate 5` for a quick review of each fight. Every simulation step still runs.
 
 From WSL with the game repository as the working directory, run the following with a fresh frame directory for each take. Change `stage` and `steps` together. The headless client outputs silent PNG frames.
 

@@ -30,6 +30,7 @@ fn wall_checks(course: i32) {
     assert(s.wall_joins(2) == 1 && s.wall_joins(4) == 17);
 }
 fn encounter_checks() {
+    beam_checks();
     wall_checks(0);
     wall_checks(16384);
     let mut s = Box::new(Sortie {
@@ -115,4 +116,71 @@ fn encounter_checks() {
         s.damage(0, 0, 9000000, 0, false);
         assert(s.finished());
     }
+}
+
+// The pilot leaves the lock, then a squadmate flies into the marked line.
+// Neither the endpoint nor the weapon can change during the countdown.
+fn beam_checks() {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 175, budget: 160, ..Default::default() });
+    s.b.room = 11;
+    let p = PilotLog { hp: 10000, max: 10000, x: 800, y: 800, ..Default::default() };
+    s.pilots.push(Pilot { h: p, ..Default::default() });
+    s.spawn(SHRIKE, Pos(800, 200), false, None);
+    s.foes[0].cd = LANCE_TICKS + 1;
+    s.defend();
+    assert(s.foes[0].charging && s.foes[0].aim == Pos(800, 800));
+    s.pilots[0].h.x = 1000;
+    s.pilots.push(Pilot { h: PilotLog { y: 500, ..p }, ..Default::default() });
+    for _ in 1..LANCE_TICKS {
+        s.defend();
+        assert(s.foes[0].aim == Pos(800, 800) && s.foes[0].pos == Pos(800, 200));
+        assert(s.fx.is_empty() && s.pilots[1].h.hp == 10000);
+    }
+    s.defend();
+    assert(s.pilots[0].h.hp == 10000 && s.pilots[1].h.hp == 8410);
+    assert(!s.foes[0].charging && s.shots.is_empty());
+    let beam = s.fx.last().unwrap();
+    assert(beam.kind == 62 && beam.r == 800 && beam.aux == 800);
+
+    // A tower can fall during a charge. Its former facade is still the
+    // furthest point announced to the pilot behind it.
+    s.foes[0].kind = LANCE;
+    s.foes[0].pos = Pos(400, 400);
+    s.pilots[0].h.y = 400;
+    s.pilots[0].h.x = 700;
+    s.block(Pos(560, 400), 13, 74);
+    s.foes[0].cd = LANCE_TICKS + 1;
+    s.defend();
+    assert(s.foes[0].aim == Pos(502, 400) && s.city[0].angle == 6);
+    for _ in 0..6 { s.hit_cover(Pos(400, 400), Pos(700, 400), 0); }
+    assert(s.city[0].kind == RUBBLE);
+    for _ in 0..LANCE_TICKS { s.defend(); }
+    assert(s.pilots[0].h.hp == 10000 && s.fx.last().unwrap().r == 502);
+    s.fx.clear();
+
+    // Eclipse's odd mounts acquire beams only in the final phase.
+    s.b.region = 2;
+    s.b.stage = 2;
+    s.spawn(BATTERY, Pos(800, 300), false, None);
+    s.foes[1].cd = LANCE_TICKS + 1;
+    s.foes[0].hp = 0;
+    s.defend();
+    s.b.stage = 3;
+    assert(!s.foes[1].charging && s.next_lance(1));
+    for _ in 0..LANCE_TICKS { s.defend(); }
+    assert(!s.shots.is_empty() && !s.fx.iter().any(|v| v.kind == 62));
+
+    // Lane edges stay fixed even when the target moves away.
+    s.foes[0].aim = Pos(800, 500);
+    s.lanes(1);
+    assert(s.zones.len() == 3 && s.zones[0].pos.0 == 800);
+    s.pilots[0].h.x = 854;
+    s.pilots[1].h.x = 853;
+    s.pilots[1].h.guard = 0;
+    let duration = s.zones[0].time;
+    for _ in 1..duration { s.fields(); }
+    assert(s.pilots[1].h.hp == 8410 && s.zones[0].time == 1);
+    s.fields();
+    assert(s.pilots[0].h.hp == 10000 && s.pilots[1].h.hp == 6810);
+    assert(s.fx.iter().filter(|v| v.kind == 48).count() == 3);
 }

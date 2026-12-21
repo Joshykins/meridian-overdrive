@@ -50,33 +50,6 @@ extend FlightPlane {
             ..Default::default()
         });
     }
-    consume lane(f: ~RenderFrame, v: Glyph, impact: f32) {
-        let width = self.unit * v.r as f32;
-        let start = self.at(v.x, NORTH);
-        let end = self.at(v.x, SOUTH);
-        if impact > 0. {
-            self.beam(f, start, end, v.r as f32 * 1.9, true, impact);
-            for j in -2..=2 {
-                let x = Vec3::X * width * (j as f32 * 0.44);
-                self.beam(f, start + x, end + x, 6., true, impact);
-            }
-            return;
-        }
-        // The ribbons mark the two true damage edges. Streaks converge on
-        // the centreline and accelerate in the last third of the windup.
-        let closing = (1. - v.aux as f32 / 45.).clamp(0., 1.);
-        let pulse = if self.calm { 0. } else { self.time * (0.7 + closing) };
-        for sign in [-1., 1.] {
-            let edge = Vec3::X * width * sign;
-            self.beam(f, start + edge, end + edge, 3.2, true, 0.44 + closing * 0.25);
-            for j in 0..12 {
-                let t = (pulse + j as f32) / 12.;
-                let p = start.lerp(end, t.fract()) + edge * (1. - 0.93 * (pulse + j as f32 * 0.24).fract());
-                disc(f, p, -(Vec3::Y + Vec3::X * sign * 0.26), self.unit * (6. + closing * 6.),
-                    v.tint, 3., 0.44 + closing * 0.4);
-            }
-        }
-    }
     consume field(f: ~RenderFrame, v: Glyph) {
         let q = self.at(v.x, v.y);
         let r = v.r as f32;
@@ -88,8 +61,7 @@ extend FlightPlane {
             23 => {
                 let end = self.at(v.r, v.aux);
                 if tint == 0xff635f {
-                    // A targeting sweep is broken light. The released
-                    // lance below is continuous along this same segment.
+                    // Reserve the broken sight line for ordinary volleys.
                     let delta = end - q;
                     let steps = ((delta.length() / self.unit / 48.) as i32).clamp(1, 25);
                     for j in 0..steps {
@@ -121,7 +93,16 @@ extend FlightPlane {
                     ripple(f, q, self.unit, r * span, -0.36, tint, 0.8);
                 }
             }
-            30 => self.lane(f, v, 0.),
+            LANCE_LOCK => {
+                let end = self.at(v.r, v.aux);
+                let charge = 1. - v.id as f32 / LANCE_TICKS as f32;
+                let focus = charge * charge;
+                let axis = (end - q).normalize_or_zero();
+                disc(f, q, axis, self.unit * (12. + 19. * focus), tint, 3., 0.85 + focus);
+                if !self.calm {
+                    ripple(f, q, self.unit, 51. - charge * 37., -0.48, tint, 0.9);
+                }
+            }
             45 => {
                 let fade = (v.id as f32 / 9.).min(1.);
                 let end = self.at(v.r, v.aux);
@@ -157,25 +138,53 @@ extend FlightPlane {
     consume release(f: ~RenderFrame, fx: ~Edits, v: Glyph, sent: u32) {
         let p = self.at(v.x, v.y);
         let t = self.tick.saturating_sub(v.id as u32);
-        let fade = 1. - t as f32 / 7.;
+        let fade = 1. - t as f32 / flash_ticks(v.kind) as f32;
         let fresh = v.id as u32 > sent;
         let calm = if self.calm { 0.58 } else { 1. };
         match v.kind {
             48 => {
-                self.lane(f, v, fade);
+                // The entire strip hits at once. Split the edge light off
+                // the core, then let the shock fronts roll out and decay.
+                let a = self.at(v.x, NORTH);
+                let b = self.at(v.x, SOUTH);
+                let r = v.r as f32;
+                self.beam(f, a, b, 1.85 * r, true, 0.72 * fade);
+                for side in [-1., 1.] {
+                    let spread = if self.calm { 1. } else { 1. + (1. - fade) * 0.65 };
+                    let edge = Vec3::X * (self.unit * side * r);
+                    self.beam(f, a + edge * spread, b + edge * spread, 7., true, 0.78 * fade);
+                    if !self.calm {
+                        // A connected arc fractures inside each rail. Keep its
+                        // bends tied to this strike as the channel collapses.
+                        let seed = v.x as f32 * 0.21 + side * 3.7;
+                        let mut prev = a + edge;
+                        for j in 1..=32 {
+                            let bend = 0.61 + 0.37 * (seed + j as f32 * 2.47).sin();
+                            let next = a.lerp(b, j as f32 / 32.) + edge * (bend * fade);
+                            self.beam(f, prev, next, 6., true, 0.91 * fade);
+                            prev = next;
+                        }
+                    }
+                }
                 if fresh {
-                    for j in 0..9 {
-                        burst(fx, self.at(v.x, NORTH + j * (SOUTH - NORTH) / 8),
-                            v.tint, self.unit * 2.7, calm);
+                    for j in 0..8 {
+                        let y = NORTH + (2 * j + 1) * (SOUTH - NORTH) / 16;
+                        let x = v.x + (j % 2 * 2 - 1) * v.r / 2;
+                        burst(fx, self.at(x, y), v.tint, self.unit * 3.4, calm);
                     }
                 }
             }
             62 => {
                 let end = self.at(v.r, v.aux);
-                self.beam(f, p, end, 16., true, fade);
-                if fresh {
-                    for q in [p, end] { burst(fx, q, v.tint, self.unit * 2.25, calm); }
+                self.beam(f, p, end, 2. * LANCE_RADIUS as f32, true, fade);
+                self.beam(f, p, end, 10., true, fade);
+                for q in [p, end] {
+                    let flare = Vec3::X * (self.unit * 48. * fade);
+                    self.beam(f, q - flare, q + flare, 8., true, fade);
+                    if fresh { burst(fx, q, v.tint, self.unit * 2.6, calm); }
                 }
+                let radius = if self.calm { 33. } else { 22. + 64. * (1. - fade) };
+                ripple(f, end, self.unit, radius, 0.68, v.tint, 1.45 * fade);
             }
             49 | 64 => {
                 let r = v.r as f32;
@@ -201,6 +210,9 @@ extend FlightPlane {
         }
     }
 }
+fn flash_ticks(kind: i32) -> u32 {
+    match kind { 48 => 13, 62 => 11, _ => 7 }
+}
 extend Deck {
     update collect_flashes() {
         if self.seen.len() < 72 { self.seen.resize(72, (-1, 0)); }
@@ -208,7 +220,7 @@ extend Deck {
         // short afterglows even when the release was between display frames.
         let now = self.tick;
         let sent = self.drawn_tick;
-        self.flashes.retain(|v| now.wrapping_sub(v.id as u32) < 7
+        self.flashes.retain(|v| now.wrapping_sub(v.id as u32) < flash_ticks(v.kind)
             && (v.id as u32 > sent || matches(v.kind, 48 | 49 | 62 | 64)));
         for @v in @self.objects {
             if foe(v.kind) || v.kind == 17 {

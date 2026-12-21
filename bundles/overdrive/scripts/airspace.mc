@@ -482,6 +482,7 @@ extend Deck {
         let hi = at(EAST, SOUTH);
         perimeter(ui, lo, hi, at(h.x, h.y));
         ridgelines(ui, @self.objects, lo, hi, z);
+        self.beam_warnings(ui, lo.y, hi.y);
         for v in @self.objects {
             if v.kind == 50 { continue; }
             let q = at(v.x, v.y);
