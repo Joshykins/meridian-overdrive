@@ -287,6 +287,30 @@ extend Deck {
                 continue;
             }
             let pilot = v.kind == 17;
+            if pilot && self.pilots[v.id as usize].down() {
+                // The next clean flight frame starts its exhaust from rest.
+                if let Some(trail) = self.air_trails.get_mut(64 + v.id as usize) { trail.0 = -1; }
+                // A wreck on a roof lies on it, not inside the building.
+                let ground = call::<f32>(Request::Ground(q.clamp(Vec2::ZERO, size))).max(water);
+                // Blend across the edge while it drifts over one.
+                let roof = self.objects.iter()
+                    .filter(|o| matches(o.kind, 32 | 43)
+                        || (foe(o.kind) && !in_air(o.kind, self.map.region)))
+                    .map(|o| {
+                        let reach = Vec2::new((o.x - v.x) as f32, (o.y - v.y) as f32).length();
+                        ((o.r as f32 + 36. - reach) / 28.).clamp(0., 1.)
+                    })
+                    .fold(0f32, f32::max);
+                let scene = Descent {
+                    sky, eye: cam.eye(), at: q, plane, distance: cam.distance,
+                    top: plane + clearance + 84.,
+                    // The tallest works stand well above the clearance.
+                    ground: ground + (plane + clearance + 54. - ground).max(0.) * roof,
+                    roof: roof > 0.5,
+                };
+                self.wreckage(~frame, ~fx, book, *v, scene);
+                continue;
+            }
             let drone = v.kind == 18;
             let shard = drone && v.r == 5;
             if !pilot && !drone && !foe(v.kind) {
@@ -556,9 +580,14 @@ extend Deck {
                 32 if matches(v.aux, 1 | 8) => tower_warning(ui, q, r),
                 17 => {
                     let p = self.pilots[v.id as usize];
-                    if p.hp == 0 {
-                        ui.label_centred(q.x, q.y - 41., pen::ITEM.tone(GOLD), "Hold E");
-                        ui.arc(q, 34., 0., angles::TAU * p.revive as f32 / 60., 4., rgb(GOLD, 1.));
+                    if p.down() {
+                        if p.rebuild == 0 && p.fall >= p.landing() && p.spare == 0
+                            && self.pilots.iter().any(|o| o.hp > 0 && o.offline == 0)
+                        {
+                            ui.label_centred(q.x, q.y - 41., pen::ITEM.tone(GOLD),
+                                if v.id as usize == self.local { "Awaiting squad" } else { "Hold E" });
+                            ui.arc(q, 34., 0., angles::TAU * p.revive as f32 / 60., 4., rgb(GOLD, 1.));
+                        }
                     } else {
                         if v.id as usize == self.local {
                             // Mark the pilot's hit point and two wing tips. Keep the
@@ -676,6 +705,8 @@ extend Deck {
                 } else {
                     format("Collect   /   {}", REWARDS[b.reward as usize])
                 }
+            } else if b.phase == DEFEAT {
+                "Squad down".into()
             } else if b.phase != FLIGHT {
                 if b.phase == STORE { "Market".into() } else { "Choose a Transit Gate".into() }
             } else if b.mission == 5 {

@@ -445,18 +445,8 @@ extend Sortie {
             self.pilots[0].timers();
         }
         assert(self.pilots[0].h.barrier == 360);
-        self.pilots[0].h.rank[2] = 5;
-        self.hurt(0, 30000, 1);
-        assert(self.pilots[0].h.hp == 5000);
-        self.pilots[0].h.guard = 0;
-        self.hurt(0, 30000, 1);
-        assert(self.pilots[0].h.hp == 0);
+        self.casualty_checks();
         if self.pilots.len() > 1 {
-            self.pilots[1].input.value = HELD;
-            for _ in 0..60 {
-                self.rescue();
-            }
-            assert(self.pilots[0].h.hp == 3333);
             self.pilots[2].h.hp = 0;
         }
         self.pilots[0].h.hp = 5000;
@@ -464,6 +454,11 @@ extend Sortie {
         self.b.reward = 14;
         self.clear();
         self.clear();
+        if self.pilots.len() > 1 {
+            // A clear rebuilds the downed, and the gates wait for them.
+            assert(self.pilots[2].h.rebuild == REBUILD && !self.pilots[2].active());
+            for _ in 0..REBUILD { self.casualties(); }
+        }
         self.claim_all();
         for p in @self.pilots {
             assert(p.h.hp > 0 && p.h.earned == 30);
@@ -680,6 +675,9 @@ extend Sortie {
             combat_feedback();
             spatial();
         }
+        if (140..146).contains(@self.t) {
+            loss((self.t - 140) / 2, (self.t - 140) % 2);
+        }
         if self.t == 150 {
             encounter_checks();
         }
@@ -754,5 +752,99 @@ extend Sortie {
         }
         self.advance();
         self.publish()
+    }
+}
+// Losing a ship takes its whole fall. Recovery answers once, from the wreck,
+// and a squadmate can only reach a ship that is already down.
+extend Sortie {
+    update casualty_checks() {
+        for craft in 0..3 {
+            let h = ~self.pilots[0].h;
+            let kept = (h.craft, h.rank[2]);
+            h.craft = craft;
+            h.rank[2] = 5;
+            h.spare = 1;
+            h.hp = 10000;
+            h.guard = 0;
+            let landing = h.landing();
+            self.pilots[0].fast = 5;
+            self.hurt(0, 30000, 1);
+            assert(self.pilots[0].h.hp == 0 && self.pilots[0].h.fall == 1);
+            assert(!self.pilots[0].active() && self.pilots[0].settling());
+            // More fire at a falling ship changes nothing.
+            self.hurt(0, 30000, 1);
+            assert(self.pilots[0].h.fall == 1);
+            for _ in 1..landing + RECOVERY_WAIT - 1 {
+                self.casualties();
+                assert(self.pilots[0].h.hp == 0 && self.pilots[0].h.spare == 1);
+                let q = self.pilots[0].pos();
+                assert(q.0 > WEST && q.0 < EAST && q.1 > NORTH && q.1 < SOUTH);
+            }
+            self.casualties();
+            assert(self.pilots[0].h.hp == 5000 && self.pilots[0].h.spare == 0);
+            assert(self.pilots[0].h.rebuild == REBUILD && !self.pilots[0].active());
+            for _ in 0..REBUILD {
+                assert(self.pilots[0].settling());
+                self.casualties();
+            }
+            assert(self.pilots[0].active() && self.pilots[0].h.guard == 75);
+            // Recovery is spent. The next loss burns out for good.
+            self.pilots[0].h.guard = 0;
+            self.hurt(0, 30000, 1);
+            for _ in 0..landing + EMBERS {
+                self.casualties();
+            }
+            assert(self.pilots[0].h.hp == 0 && !self.pilots[0].settling());
+            if self.pilots.len() > 1 {
+                self.pilots[1].h.x = self.pilots[0].h.x;
+                self.pilots[1].h.y = self.pilots[0].h.y;
+                self.pilots[1].input.value = HELD;
+                self.pilots[0].h.fall = landing - 1;
+                for _ in 0..90 {
+                    self.rescue();
+                }
+                assert(self.pilots[0].h.revive == 0 && self.pilots[0].h.hp == 0);
+                self.pilots[0].h.fall = landing;
+                for _ in 0..60 {
+                    self.rescue();
+                }
+                assert(self.pilots[0].h.hp == 3333 && self.pilots[0].h.rebuild == REBUILD);
+                self.pilots[1].input.value = 0;
+            }
+            let h = ~self.pilots[0].h;
+            h.craft = kept.0;
+            h.rank[2] = kept.1;
+            h.rebuild = 0;
+            h.fall = 0;
+            h.revive = 0;
+        }
+    }
+}
+// The whole loop, with the garrison still firing. The run stays in flight
+// until the wreck has burned, or until Recovery puts the pilot back in it.
+fn loss(craft: i32, spare: i32) {
+    let mut s = Box::new(Sortie { difficulty: 100, pace: 100, ..Default::default() });
+    s.pilots.push(Pilot {
+        h: PilotLog { hp: 10000, max: 10000, craft, spare, rank: [0, 0, spare, 0, 0, 0], ..Default::default() },
+        ..Default::default()
+    });
+    s.enter(0, 14);
+    s.pilots[0].h.guard = 0;
+    s.pilots[0].input.value = CONFIRM;
+    s.hurt(0, 30000, 1);
+    let end = s.pilots[0].h.landing() + EMBERS;
+    if spare == 0 {
+        for _ in 1..end - 1 {
+            s.advance();
+            assert(s.b.phase == FLIGHT && s.pilots[0].h.hp == 0);
+        }
+        s.advance();
+        assert(s.b.phase == DEFEAT);
+    } else {
+        for _ in 0..end - EMBERS + RECOVERY_WAIT + REBUILD {
+            s.advance();
+            assert(s.b.phase == FLIGHT);
+        }
+        assert(s.pilots[0].active() && s.pilots[0].h.hp == 3000 && s.pilots[0].h.guard > 60);
     }
 }

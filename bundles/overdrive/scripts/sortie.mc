@@ -9,6 +9,7 @@ include cover;
 include arsenal;
 include impacts;
 include defense;
+include casualties;
 include fields;
 include display;
 
@@ -48,7 +49,8 @@ struct Pilot [default] {
     h: PilotLog,
     input: InboxEvent,
     seed: u32,
-    used: bool,
+    course: i32,
+    drift: i32,
     lost: i32,
     cooldown: i32,
     muzzle: Glyph,
@@ -118,7 +120,7 @@ extend Pilot {
         origin
     }
     query active() -> bool {
-        self.h.offline == 0 && self.h.hp > 0
+        self.h.offline == 0 && self.h.hp > 0 && self.h.rebuild == 0
     }
 }
 struct Sortie [default] {
@@ -207,6 +209,7 @@ extend Sortie {
                 }
             }
         }
+        self.casualties();
         if self.b.phase == FLIGHT {
             self.b.age += 1;
             self.defend();
@@ -216,7 +219,9 @@ extend Sortie {
             self.cleanup();
             self.rescue();
             if !self.pilots.iter().any(Pilot::active) {
-                self.b.phase = DEFEAT;
+                if !self.pilots.iter().any(Pilot::settling) {
+                    self.b.phase = DEFEAT;
+                }
             } else if self.finished() {
                 self.clear();
             }

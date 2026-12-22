@@ -2,7 +2,7 @@
 // in the view only. Every hit, clear, draft and gate goes through the guest.
 extend Deck {
     query recording() -> bool {
-        matches(self.stage.as_str(), "beams" | "handoff" | "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
+        matches(self.stage.as_str(), "beams" | "handoff" | "loss" | "perimeter" | "testudo" | "siege" | "duel" | "carillon" | "casimir")
     }
     update shot_list(ui: ~Ui) -> bool {
         if !self.recording() {

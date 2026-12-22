@@ -223,7 +223,11 @@ extend Sortie {
             p.h.claimed = 0;
             p.h.installing = 0;
             if p.h.hp <= 0 {
-                p.h.hp = p.h.max / 3;
+                p.rebuild(p.h.max / 3);
+            }
+            if self.b.phase == VICTORY {
+                // The clock stops here, so nobody can finish a rebuild.
+                p.h.rebuild = 0;
             }
             // Deal once, including for pilots who may rejoin during the vote.
             if self.b.phase == RECOVERY && !matches(self.b.reward, 9 | 12..=14) {
@@ -254,6 +258,8 @@ extend Sortie {
         let mut present = false;
         for p in ~self.pilots {
             if !p.active() {
+                // Hold the gates for a pilot who is still being rebuilt.
+                ready &= p.h.offline != 0 || p.h.rebuild == 0;
                 continue;
             }
             present = true;

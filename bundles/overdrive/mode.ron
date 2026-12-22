@@ -138,6 +138,71 @@
             (kind:Ring, count:1, radius:(1638400), ticks:4),
             (kind:Shards, count:4, radius:(1048576), ticks:2),
         ]),
+        // A lost ship breaking up, falling, hitting the ground and coming back.
+        (key:"breach_arc", palette:"flame", bursts:[
+            (kind:Flash, count:1, radius:(1048576), ticks:1),
+            (kind:Sparks, count:14, radius:(2228224), ticks:4),
+            (kind:Shards, count:9, radius:(1966080), ticks:5),
+            (kind:Smoke, count:6, radius:(1310720), ticks:9, delay:1),
+        ]),
+        (key:"breach_edict", palette:"wake", bursts:[
+            (kind:Flash, count:1, radius:(786432), ticks:1),
+            (kind:Shards, count:10, radius:(1966080), ticks:3),
+            (kind:Ring, count:1, radius:(1966080), ticks:3),
+            (kind:Sparks, count:8, radius:(1572864), ticks:2, delay:1),
+        ]),
+        (key:"breach_regency", palette:"plasma", bursts:[
+            (kind:Flash, count:1, radius:(917504), ticks:1),
+            (kind:Glow, count:2, radius:(1310720), ticks:4),
+            (kind:Shards, count:14, radius:(2359296), ticks:6),
+            (kind:Sparks, count:8, radius:(1835008), ticks:3, delay:1),
+        ]),
+        (key:"trail_arc", palette:"flame", bursts:[
+            (kind:Glow, count:1, radius:(589824), ticks:2),
+            (kind:Smoke, count:2, radius:(786432), ticks:10),
+            (kind:Sparks, count:3, radius:(786432), ticks:3),
+        ]),
+        (key:"trail_edict", palette:"wake", bursts:[
+            (kind:Sparks, count:4, radius:(917504), ticks:2),
+            (kind:Glow, count:1, radius:(196608), ticks:2),
+        ]),
+        (key:"trail_regency", palette:"plasma", bursts:[
+            (kind:Glow, count:1, radius:(589824), ticks:3),
+            (kind:Shards, count:3, radius:(1048576), ticks:4),
+        ]),
+        (key:"crash_arc", palette:"flame", bursts:[
+            (kind:Flash, count:1, radius:(1310720), ticks:1),
+            (kind:Sparks, count:18, radius:(2621440), ticks:5),
+            (kind:Shards, count:12, radius:(2359296), ticks:7),
+            (kind:Smoke, count:8, radius:(1703936), ticks:14, delay:1),
+        ]),
+        (key:"crash_edict", palette:"wake", bursts:[
+            (kind:Flash, count:1, radius:(1048576), ticks:1),
+            (kind:Ring, count:1, radius:(2490368), ticks:4),
+            (kind:Shards, count:16, radius:(2228224), ticks:4),
+            (kind:Sparks, count:10, radius:(1966080), ticks:3, delay:1),
+        ]),
+        (key:"crash_regency", palette:"plasma", bursts:[
+            (kind:Flash, count:1, radius:(1179648), ticks:1),
+            (kind:Ring, count:1, radius:(2359296), ticks:4),
+            (kind:Shards, count:20, radius:(2752512), ticks:8),
+            (kind:Glow, count:2, radius:(1572864), ticks:6),
+        ]),
+        (key:"restored_arc", palette:"gold", bursts:[
+            (kind:Flash, count:1, radius:(917504), ticks:1),
+            (kind:Ring, count:1, radius:(2228224), ticks:4),
+            (kind:Sparks, count:14, radius:(1966080), ticks:4),
+        ]),
+        (key:"restored_edict", palette:"wake", bursts:[
+            (kind:Flash, count:1, radius:(917504), ticks:1),
+            (kind:Ring, count:1, radius:(2228224), ticks:4),
+            (kind:Ring, count:1, radius:(1441792), ticks:4, delay:1),
+        ]),
+        (key:"restored_regency", palette:"plasma", bursts:[
+            (kind:Flash, count:1, radius:(917504), ticks:1),
+            (kind:Ring, count:1, radius:(2228224), ticks:4),
+            (kind:Glow, count:1, radius:(1310720), ticks:4),
+        ]),
         (key:"rail", palette:"rail", bursts:[
             (kind:Flash, count:1, radius:(589824), ticks:1),
             (kind:Ring, count:1, radius:(1638400), ticks:4),
