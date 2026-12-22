@@ -15,6 +15,7 @@ include warning;
 include beam_warning;
 include ordnance;
 include airspace;
+include wreckage;
 const FRAMES: [literal; 3] = ["aster_t1_interceptor", "edict_t2_gunship", "regency_t2_interceptor"];
 const KITS: [literal; 3] =
     ["Railgun  /  Nine flechettes", "Repeaters  /  Blast", "Crescent  /  Carillon"];
@@ -86,6 +87,8 @@ struct Deck [default] {
     drawn_zoom: f32,
     civic_meshes: List<(i32, List<UnitInstance>)>,
     losses: List<(Glyph, u32)>,
+    // How far each ship had fallen when its rebuild began.
+    fell: [i32; 4],
     pad_heights: List<f32>,
     stage: String,
     tree: usize,
@@ -263,12 +266,16 @@ extend Deck {
         // Evaluate the same flight camera on both sides of the final hit.
         // Follow the moving pilot as the view widens, including while aiming.
         let stations = matches(self.map.phase, RECOVERY | EXITS | STORE);
-        let whole = (!stations && self.map.phase != FLIGHT) || self.map.mission == 9;
+        // Stay on the wreck when the run ends.
+        let whole = (!stations && !matches(self.map.phase, FLIGHT | DEFEAT)) || self.map.mission == 9;
         self.zoom = if whole {
             (size.x / (EAST - WEST + 160) as f32).min((size.y - 170.) / (SOUTH - NORTH) as f32)
         } else {
             (size.x / 1260.).min(size.y / 850.)
         };
+        let base = size / (2. * self.zoom);
+        let drama = self.drama();
+        self.zoom *= 1. + 0.6 * drama;
         let half = size / (2. * self.zoom);
         let follow = |v: i32, n: i32, r: f32, pad: f32| {
             if whole || 2. * r >= n as f32 {
@@ -282,6 +289,12 @@ extend Deck {
             follow(h.x - WEST, EAST - WEST, half.x, 98. / self.zoom) + WEST as f32,
             follow(h.y - NORTH, SOUTH - NORTH, half.y, pad / self.zoom) + NORTH as f32,
         );
+        if whole && drama > 0. {
+            // Push in on the wreck without showing past the arena's edge.
+            let room = (base - half).max(Vec2::ZERO);
+            self.focus += (Vec2::new(h.x as f32, h.y as f32) - self.focus).clamp(-room, room);
+        }
+        self.focus += self.shudder();
         if stations {
             let extent = (h.x - 800).abs().max(790) as f32 + 135.;
             let rise = (h.y - 410).abs().max(550) as f32 + 110.;
@@ -363,6 +376,7 @@ extend Deck {
                     });
                 }
                 let prev = self.pilots[self.local];
+                let squad = self.pilots.clone();
                 let phase = self.map.phase;
                 let room = self.map.room;
                 self.apply(canvas::step(events))?;
@@ -381,6 +395,7 @@ extend Deck {
                 }
                 self.weapon_audio(ui, prev, h);
                 self.feedback(ui, phase, prev, h);
+                self.casualty_audio(ui, @squad);
                 let sound = if self.objects.iter().any(|v| v.kind == 24 && v.tint == 0xffdc59) {
                     "od_parry"
                 } else if self.objects.iter().any(|v| v.kind == 29 && v.aux == 31) {
@@ -411,7 +426,7 @@ extend Deck {
         if self.music_off {
             ui.audio.music("", false);
         } else {
-            music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0);
+            music(ui.audio, self.map.region as u8, self.map.mission == 9, self.paused || h.menu != 0 || h.fall > 0);
         }
         out.world = true;
         out.destination = take(~self.transition);

@@ -94,6 +94,7 @@ fn open(input: @ModeInput) -> HostResult<Option<Box<Sortie>>> {
                 offers: [-1; 3],
                 credits: 10 * rank[4],
                 rerolls: rank[5],
+                spare: i32::from(rank[2] > 0),
                 ..Default::default()
             },
             ..Default::default()

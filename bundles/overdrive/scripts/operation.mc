@@ -270,6 +270,8 @@ extend Sortie {
             p.h.shop = 0;
             p.reset_weapons();
             p.h.revive = 0;
+            p.h.fall = 0;
+            p.h.rebuild = 0;
             p.h.guard = 40;
             p.h.dome = 0;
             p.tracer = 0;
@@ -540,6 +542,9 @@ extend Sortie {
         let radar = self.foes.iter().any(|e| e.hp > 0 && e.kind == RADAR);
         self.b.power = self.foes.iter().filter(|e| e.hp > 0 && e.kind == PLANT).count() as i32;
         let age = self.b.age;
+        // With nobody left to shoot at, the garrison circles the last ship
+        // down and holds fire, so a rebuild doesn't open into a volley.
+        let hunting = self.pilots.iter().any(Pilot::active);
         for j in 0..self.foes.len() {
             if self.foes[j].hp <= 0 {
                 continue;
@@ -554,7 +559,8 @@ extend Sortie {
             }
             let pos = self.foes[j].pos;
             let Some(target) =
-                self.pilots.iter().filter(|p| p.active()).map(Pilot::pos).min_by_key(|q| pos.dist(*q))
+                self.pilots.iter().filter(|p| p.active() || (!hunting && p.settling()))
+                    .map(Pilot::pos).min_by_key(|q| pos.dist(*q))
             else {
                 break;
             };
@@ -586,6 +592,9 @@ extend Sortie {
             }
             let e = ~self.foes[j];
             dec(~e.cd);
+            if !hunting && !e.charging {
+                e.cd = e.cd.max(30);
+            }
             if matches(kind, WORKS | HANGAR_PAD | CARRIER) {
                 if e.cd == 0 && e.supply > 0 {
                     e.supply -= 1;
@@ -702,22 +711,5 @@ extend Sortie {
             }
         }
         false
-    }
-    update rescue() {
-        for i in 0..self.pilots.len() {
-            if self.pilots[i].h.hp > 0 {
-                continue;
-            }
-            let revive = self.pilots.iter().any(|p| {
-                p.active() && p.input.value & HELD != 0 && p.pos().near(self.pilots[i].pos(), 90)
-            });
-            let h = ~self.pilots[i].h;
-            h.revive = if revive { h.revive + 1 } else { 0 };
-            if h.revive >= 60 {
-                h.hp = h.max / 3;
-                h.guard = 60;
-                h.revive = 0;
-            }
-        }
     }
 }

@@ -78,7 +78,7 @@ extend Sortie {
                 wake.id = p.wake;
                 out.push(wake);
             }
-            if let Some(c) = p.h.core(3) {
+            if let Some(c) = p.h.core(3).filter(|_| p.active()) {
                 let mut drone = p.orb(self.t, @self.peaks, @self.towers).glyph(18, 10, PAINT[c / 15]);
                 drone.id = i as i32;
                 drone.angle = p.drone_face;

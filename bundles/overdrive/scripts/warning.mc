@@ -9,7 +9,7 @@ extend Deck {
             let force = (self.lost_hp as f32 / 1500.).min(1.);
             ui.audio.cue("od_hull_hit", gain * (0.76 + force * 0.24), 0., 1.08 - force * 0.24);
         }
-        if h.hp > 0 && h.hp * 3 <= h.max && self.map.phase == FLIGHT {
+        if h.hp > 0 && !h.down() && h.hp * 3 <= h.max && self.map.phase == FLIGHT {
             let red = h.hp * 6 <= h.max;
             if self.tick >= self.alarm {
                 ui.audio.cue("od_warning", gain * if red { 0.9 } else { 0.67 }, 0., if red { 1.15 } else { 1. });
@@ -76,6 +76,10 @@ extend Deck {
     }
     query warning(ui: ~Ui) {
         let h = self.pilots[self.local];
+        if h.down() {
+            self.casualty_notice(ui, h);
+            return;
+        }
         if self.map.phase != FLIGHT || h.hp <= 0 {
             return;
         }

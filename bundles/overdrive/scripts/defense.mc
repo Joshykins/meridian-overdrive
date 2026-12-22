@@ -130,13 +130,8 @@ extend Sortie {
         }
         p.h.hp = (p.h.hp - loss).max(0);
         p.h.guard = 26;
-        if p.h.hp == 0 && !p.used && h.rank[2] > 0 {
-            p.used = true;
-            p.h.hp = p.h.max * (25 + 5 * h.rank[2]) / 100;
-            p.h.guard = 75;
-        }
         if p.h.hp == 0 {
-            p.reset_weapons();
+            p.lose();
         }
         if h.has(BACKLASH) {
             self.launch(i, RETALIATE, pos, 0, 0, 18, 140, h.stat(BACKLASH, 60, 20), 60, false);

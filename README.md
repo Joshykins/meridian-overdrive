@@ -44,7 +44,7 @@ After a clear, fly to a reward and press **E** to collect it. Credits and Salvag
 
 Calibration Kits open a cockpit panel. Click a card or press **1**, **2** or **3** to raise an installed, scalable card to level 2 or 3. Promotions advance Common → Rare → Epic → Heroic while keeping the level. Weapon mods change the selected aircraft for this run. At the **Market**, approach a stand on the runway. Press **E** to inspect, then **E** again to buy. Fly away to cancel. Repair is disabled at full hull. Each pilot has separate stock. Finish any purchased choice before leaving via a Transit Gate. Unspent Credits expire.
 
-In **Online co-op**, create a private room or join with its code. Each pilot selects their own unlocked fighter before joining. Everyone has a separate camera, build, rewards and shop. Shared pickups pay once per active pilot. Hold **E** close to a downed pilot for two seconds to revive them. A combat clear brings downed pilots back at one third hull. A wipe ends the run. Collect all rewards, then confirm at the **same gate**. Five seconds without commands removes a pilot from the vote. A reconnect can replay a short command gap while the client remains open.
+In **Online co-op**, create a private room or join with its code. Each pilot selects their own unlocked fighter before joining. Everyone has a separate camera, build, rewards and shop. Shared pickups pay once per active pilot. A destroyed ship takes about two seconds to fall. Once it has crashed, hold **E** close to the wreck for two seconds to rebuild it at one third hull. A combat clear also rebuilds downed pilots at one third hull. A wipe ends the run when the last wreck has burned. Collect all rewards, then confirm at the **same gate**. Five seconds without commands removes a pilot from the vote. A reconnect can replay a short command gap while the client remains open.
 
 ## Permanent upgrades
 
@@ -54,7 +54,7 @@ Ordinary combat pays 5 Salvage, regional bosses pay 25 and a Salvage gate pays a
 | --- | --- | --- |
 | Amplifier | +2% damage per rank, up to +20% | 5 / 10 / 20 / 35 / 60 / 100 / 165 / 270 / 440 / 720 |
 | Airframe | +2% base hull per rank, up to +20% | 5 / 10 / 20 / 35 / 60 / 100 / 165 / 270 / 440 / 720 |
-| Recovery | Revive once per run before going down at 30 / 35 / 40 / 45 / 50% hull | 35 / 75 / 160 / 340 / 720 |
+| Recovery | Once per run, rebuild your ship from its wreck at 30 / 35 / 40 / 45 / 50% hull | 35 / 75 / 160 / 340 / 720 |
 | Field Repair | Restore 0.5% of max hull per rank on a combat clear, up to 3% | 10 / 25 / 60 / 140 / 320 / 720 |
 | Reserve Fund | +10 starting Credits per rank, up to 50 | 5 / 15 / 45 / 135 / 405 |
 | Second Look | Reroll one more offer from the same sponsor per run, up to two | 25 / 500 |
@@ -112,13 +112,13 @@ The ignored local link supplies the SDK and game data. If you already have compa
 
 Use `./build.sh --refresh-playable` when preparing a change for `dev`. Commit the three checked packages with the source. The two playable maps open in the editor. `playable/overdrive-module.mcbndl` supplies the map-independent Arcade module for the client’s developer launcher. It matches the distribution produced by the same build.
 
-Run `tests/check.sh` after building. It compiles the [scenario checks](tests/scenarios.mc) into a disposable package and runs two independent copies for 900 ticks at one and four seats. It compares records every tick, performs profile operations on only one peer, checks the catalog, rank costs, effects, shops, pickup and clear idempotence, revives and gate agreement, and accelerates objective completion through all 30 destinations. The shipped bundles exclude the test entry points. For maximum Pressure run `tests/check.sh --pressure`. It tests Siege, Intercept, Naval assault, Survive, Strike and Flagship for 150 ticks each at one and four seats, replenishing hull to keep the simulation active. These checks measure determinism and the simulation fuel budget. Use live runs to judge balance and pacing.
+Run `tests/check.sh` after building. It compiles the [scenario checks](tests/scenarios.mc) into a disposable package and runs two independent copies for 900 ticks at one and four seats. It compares records every tick, performs profile operations on only one peer, checks the catalog, rank costs, effects, shops, pickup and clear idempotence, ship losses, rebuilds and gate agreement, and accelerates objective completion through all 30 destinations. The shipped bundles exclude the test entry points. For maximum Pressure run `tests/check.sh --pressure`. It tests Siege, Intercept, Naval assault, Survive, Strike and Flagship for 150 ticks each at one and four seats, replenishing hull to keep the simulation active. These checks measure determinism and the simulation fuel budget. Use live runs to judge balance and pacing.
 
 For a visual replay, set `MERIDIAN_DEV=1`, `MERIDIAN_OFFICIAL_BUNDLES="$PWD/target/official"` and `MERIDIAN_ARCADE_STAGE=overdrive/flight` on the client, then pass `--ui arcade --size 1440x900 --screenshot flight.png`. Stages `reef`, `mesa`, `boss` and `studio` show alternative scenes. Set `MERIDIAN_UI_FRAMES` to an empty directory to capture 30 frames at 10 fps.
 
 ### Record a playtest
 
-After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour (108), handoff (71031) and beams (71032). The boss and fighter clips start directly in their respective rooms.
+After building, run `tests/record.sh` from this checkout. It adds [a scripted pilot](tests/reel.mc) to a disposable build. The handoff fixture seeds boons, changes hull and shortens the first fight. The panels fixture shows a sample loadout and route without changing the simulation. The playable builds stay untouched. Use these stages with the companion engine. The inputs assume default tuning and seed 111, except Testudo and the perimeter tour (108), handoff (71031), beams (71032), losses (71033) and rebuilds (71034). The boss and fighter clips start directly in their respective rooms.
 
 | Stage | Steps | Expected sequence |
 | --- | ---: | --- |
@@ -130,6 +130,8 @@ After building, run `tests/record.sh` from this checkout. It adds [a scripted pi
 | carillon | 205 | Pilum launches seekers during a Mesa intercept |
 | casimir | 190 | Reprisal uses the repeaters and close blast in Glacier |
 | beams | 132 | Dodge a locked deck lance and three north–south strikes in Resolute’s final phase |
+| loss-arc, loss-edict, loss-regency | 210 | The ship is destroyed at step 40, falls, crashes and burns before the result panel |
+| revive-arc, revive-edict, revive-regency | 230 | The same loss with Recovery owned. The wreck is rebuilt and flies on |
 | duel | 780 | Track Dominion and its moving batteries |
 | resolute | 912 | Check Resolute’s bow gun and swept engine housings in Mesa |
 | eclipse | 1062 | Dodge Eclipse’s Glacier salvos |

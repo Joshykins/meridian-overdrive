@@ -99,6 +99,13 @@ const REGIONS: [literal; 5] = ["Reef", "Mesa", "Glacier", "Strait", "Caldera"];
 const BOSS_ROOMS: [i32; 5] = [5, 11, 17, 23, 29];
 const FLAME: [u32; 3] = [0x559fff, 0x49ffb2, 0xff3874];
 const DEPARTURE: i32 = 9;
+// A lost ship breaks up, falls and burns before the run can end. These are
+// the ticks to the ground for each fighter, then the time on the ground and
+// the time a rebuild takes. The sounds in sounds.ron are cut to match.
+const LANDING: [i32; 3] = [66, 60, 72];
+const EMBERS: i32 = 42;
+const RECOVERY_WAIT: i32 = 14;
+const REBUILD: i32 = 48;
 const MAX_PRESSURE: i32 = 5;
 // Capital silhouettes are normalized to a common length. Offsets follow
 // the rifle houses and flank pivots on each faction's own ship.
@@ -219,6 +226,11 @@ record PilotLog {
     barrier: i32,
     dome: i32,
     revive: i32,
+    // Ticks since the ship was lost, ticks left of a rebuild, and whether
+    // the Recovery upgrade can still answer this loss.
+    fall: i32,
+    rebuild: i32,
+    spare: i32,
     credits: i32,
     earned: i32,
     rerolls: i32,
@@ -235,6 +247,12 @@ record PilotLog {
     cards: [[u8; 15]; 12],
 }
 extend PilotLog {
+    query landing() -> i32 {
+        LANDING[self.craft as usize]
+    }
+    query down() -> bool {
+        self.fall > 0 || self.rebuild > 0
+    }
     query special_windup() -> i32 {
         [8, 11, 6][self.craft as usize]
     }

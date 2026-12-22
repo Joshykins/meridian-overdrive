@@ -18,6 +18,17 @@ charge ticks 8, 20, 32 and 48 and crossfade over 74 ms. Keep their playback
 rates at unity and adjust all four gains together. Releasing early omits the
 remaining clips, including the full-charge accent.
 
+## Losing and rebuilding a ship
+
+Each fighter has its own `od_down_*`, `od_crash_*` and `od_revive_*` cue,
+ending in `arc`, `edict` or `regency`. `od_cookoff` plays three times while the
+Shrike falls. They are written in `sounds.ron` over Meridian's blast and death
+recipes and use no samples.
+
+The Reprisal's break at 0.83 s matches `SEIZE` in `wreckage.mc`. The last beat
+of every rebuild lands at 1.27 s, on `WHOLE`. Move the sound and the constant
+together. The music ducks from the loss until the rebuild begins.
+
 ## Music
 
 The playable scores live in [music](../bundles/overdrive/music). Keep
